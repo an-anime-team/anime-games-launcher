@@ -27,6 +27,7 @@ use agl_packages::storage::Storage;
 use agl_packages::lock::Lock as PackageLock;
 use agl_runtime::module::ModuleScope;
 use agl_games::manifest::GameManifest;
+use agl_games::sandbox::SandboxOptions;
 
 use crate::config;
 use crate::cache;
@@ -74,9 +75,12 @@ pub struct GameLock {
     /// Lock of the game package.
     pub lock: PackageLock,
 
-    /// Optional sandbox scope applied to all the runtime modules used by the
-    /// game integration.
-    pub scope: Option<ModuleScope>
+    /// Optional agl-runtime sandbox scope applied to all the runtime modules
+    /// used by the game integration.
+    pub scope: Option<ModuleScope>,
+
+    /// agl-games sandbox settings applied to the game binary.
+    pub sandbox: Option<SandboxOptions>
 }
 
 impl GameLock {
@@ -87,7 +91,9 @@ impl GameLock {
             "manifest": self.manifest.to_json(),
             "lock": self.lock.to_json(),
             "scope": self.scope.as_ref()
-                .map(ModuleScope::to_json)
+                .map(ModuleScope::to_json),
+            "sandbox": self.sandbox.as_ref()
+                .map(SandboxOptions::to_json)
         })
     }
 
@@ -125,7 +131,18 @@ impl GameLock {
                     } else {
                         Some(ModuleScope::from_json(scope))
                     }
+                }),
+
+            sandbox: value.get("sandbox")
+                .and_then(|sandbox| {
+                    if sandbox.is_null() {
+                        None
+                    } else {
+                        Some(SandboxOptions::from_json(sandbox)
+                            .map_err(|err| anyhow::anyhow!(err)))
+                    }
                 })
+                .transpose()?
         })
     }
 
@@ -198,7 +215,8 @@ impl GameLock {
             url: manifest_url,
             manifest,
             lock,
-            scope: None
+            scope: None,
+            sandbox: None
         })
     }
 }
