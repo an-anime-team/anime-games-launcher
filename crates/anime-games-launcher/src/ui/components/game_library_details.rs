@@ -326,7 +326,7 @@ impl SimpleAsyncComponent for GameLibraryDetails {
                             add_css_class: "pill",
 
                             adw::ButtonContent {
-                                set_icon_name: "settings-symbolic",
+                                set_icon_name: "flatpak-symbolic",
 
                                 set_label: i18n!("sandbox")
                                     .unwrap_or("Sandbox")
