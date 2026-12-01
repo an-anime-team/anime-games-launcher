@@ -1435,6 +1435,25 @@ impl SimpleAsyncComponent for MainWindow {
                     }
                 };
 
+                // Set game sandbox info if it's presented.
+                if let Some(sandbox_info) = &lock.sandbox
+                    && let Err(err) = game_integration.set_sandbox_info(sandbox_info)
+                {
+                    tracing::error!(
+                        ?err,
+                        url = lock.url,
+                        ?name,
+                        title = lock.manifest.game.title.default_translation(),
+                        "failed to set game sandbox info"
+                    );
+
+                    dialogs::error(
+                        i18n!("failed_set_game_sandbox_info", { title => title })
+                            .unwrap_or_else(|| format!("Failed to set {title} game sandbox info")),
+                        err.to_string()
+                    );
+                }
+
                 self.library_page.emit(LibraryPageInput::AddGame {
                     name,
                     package: lock,

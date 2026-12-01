@@ -73,6 +73,10 @@ id = "Gagal membuat integrasi game {title}"
 it = "Impossibile compilare l'integrazione del gioco {title}"
 zh = "构建 {title} 的游戏支持模块失败"
 
+[failed_set_game_sandbox_info]
+en = "Failed to set {title} game sandbox info"
+ru = "Не удалось установить информацию о песочнице для игры {title}"
+
 [failed_kill_game_process]
 en = "Failed to kill running game process"
 ru = "Не удалось убить процесс игры"

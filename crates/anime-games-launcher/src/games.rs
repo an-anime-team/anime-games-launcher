@@ -16,6 +16,8 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+use std::path::PathBuf;
+
 use anyhow::Context;
 use serde_json::{json, Value as Json};
 
@@ -27,7 +29,7 @@ use agl_packages::storage::Storage;
 use agl_packages::lock::Lock as PackageLock;
 use agl_runtime::module::ModuleScope;
 use agl_games::manifest::GameManifest;
-use agl_games::sandbox::SandboxOptions;
+use agl_games::api::GameSandboxInfo;
 
 use crate::config;
 use crate::cache;
@@ -80,7 +82,7 @@ pub struct GameLock {
     pub scope: Option<ModuleScope>,
 
     /// agl-games sandbox settings applied to the game binary.
-    pub sandbox: Option<SandboxOptions>
+    pub sandbox: Option<GameSandboxInfo>
 }
 
 impl GameLock {
@@ -93,7 +95,11 @@ impl GameLock {
             "scope": self.scope.as_ref()
                 .map(ModuleScope::to_json),
             "sandbox": self.sandbox.as_ref()
-                .map(SandboxOptions::to_json)
+                .map(|sandbox| {
+                    json!({
+                        "data_dir": sandbox.data_dir
+                    })
+                })
         })
     }
 
@@ -138,11 +144,13 @@ impl GameLock {
                     if sandbox.is_null() {
                         None
                     } else {
-                        Some(SandboxOptions::from_json(sandbox)
-                            .map_err(|err| anyhow::anyhow!(err)))
+                        Some(GameSandboxInfo {
+                            data_dir: sandbox.get("data_dir")
+                                .and_then(Json::as_str)
+                                .map(PathBuf::from)
+                        })
                     }
                 })
-                .transpose()?
         })
     }
 

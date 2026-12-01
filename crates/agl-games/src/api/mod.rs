@@ -194,17 +194,13 @@ impl GameIntegration {
     /// Try to set game sandbox info.
     pub fn set_sandbox_info(
         &self,
-        variant: impl AsRef<GameVariant>,
         sandbox: &GameSandboxInfo
     ) -> Result<(), LuaError> {
         let Some(set_sandbox_info) = &self.game_set_sandbox_info else {
             return Ok(());
         };
 
-        set_sandbox_info.call::<()>((
-            variant.as_ref().to_lua(&self.lua)?,
-            sandbox.to_lua(&self.lua)?
-        ))
+        set_sandbox_info.call::<()>(sandbox.to_lua(&self.lua)?)
     }
 
     /// Try to get params used to launch the game.

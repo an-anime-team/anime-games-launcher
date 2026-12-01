@@ -21,8 +21,6 @@ use std::sync::LazyLock;
 use std::process::{Command, Stdio};
 use std::path::PathBuf;
 
-use serde_json::{json, Value as Json};
-
 pub static BWRAP_BINARY: LazyLock<Option<&'static str>> = LazyLock::new(|| {
     Command::new("bwrap")
         .stdin(Stdio::null())
@@ -45,39 +43,6 @@ pub struct SandboxOptions {
     pub env: HashMap<String, String>
 }
 
-impl SandboxOptions {
-    pub fn to_json(&self) -> Json {
-        json!({
-            "mounts": self.mounts.iter()
-                .map(|option| option.to_json())
-                .collect::<Box<[_]>>(),
-
-            "env": self.env
-        })
-    }
-
-    pub fn from_json(value: &Json) -> Result<Self, &'static str> {
-        Ok(Self {
-            mounts: value.get("mounts")
-                .and_then(Json::as_array)
-                .map(|mounts| {
-                    mounts.iter()
-                        .map(SandboxMountOption::from_json)
-                        .collect::<Result<Vec<_>, _>>()
-                })
-                .ok_or("missing `mounts` key")
-                .flatten()?,
-
-            env: value.get("env")
-                .ok_or("missing `env` key")
-                .and_then(|env| {
-                    serde_json::from_value(env.clone())
-                        .map_err(|_| "invalid `env` key value")
-                })?
-        })
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SandboxMountOption {
     /// Original file or directory path.
@@ -88,34 +53,6 @@ pub struct SandboxMountOption {
 
     /// Make file or directory read-only.
     pub read_only: bool
-}
-
-impl SandboxMountOption {
-    pub fn to_json(&self) -> Json {
-        json!({
-            "host_path": self.host_path,
-            "sandbox_path": self.sandbox_path,
-            "read_only": self.read_only
-        })
-    }
-
-    pub fn from_json(value: &Json) -> Result<Self, &'static str> {
-        Ok(Self {
-            host_path: value.get("host_path")
-                .and_then(Json::as_str)
-                .map(PathBuf::from)
-                .ok_or("missing mounts[].host_path key")?,
-
-            sandbox_path: value.get("sandbox_path")
-                .and_then(Json::as_str)
-                .map(PathBuf::from)
-                .ok_or("missing mounts[].sandbox_path key")?,
-
-            read_only: value.get("read_only")
-                .and_then(Json::as_bool)
-                .ok_or("missing mounts[].read_only key")?
-        })
-    }
 }
 
 /// Wrap existing command with sandbox options. Return `Ok` if command was

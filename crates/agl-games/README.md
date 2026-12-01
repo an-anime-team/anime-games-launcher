@@ -168,7 +168,7 @@ type SandboxInfo = {
     // priveleges. Runtime-related paths will be mounted as read-only, and other
     // directories may be inaccessible depending on the platform. Make sure to
     // download all game-related content under this path.
-    path: string;
+    data_dir?: string;
 };
 
 type GameLaunchInfo = {
@@ -420,7 +420,7 @@ type GameIntegration = {
         // settings are changed. If this info was not provided, integration
         // should return placeholder values until sandbox info becomes
         // available.
-        set_sandbox_info?: (variant: GameVariant, sandbox: SandboxInfo);
+        set_sandbox_info?: (sandbox: SandboxInfo);
 
         // Get game launching info if it's available. Return `null` if game
         // cannot be launched.

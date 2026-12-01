@@ -21,29 +21,34 @@ use std::path::PathBuf;
 
 use mlua::prelude::*;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GameSandboxInfo {
     /// Path to directory where game data should be stored. Files outside of
     /// this directory will not be accessible. Persistent, temporary, and other
     /// runtime directories will be mounted as read-only.
-    pub path: PathBuf
+    pub data_dir: Option<PathBuf>
 }
 
 impl GameSandboxInfo {
     pub fn to_lua(&self, lua: &Lua) -> Result<LuaTable, LuaError> {
         let table = lua.create_table_with_capacity(0, 1)?;
 
-        table.raw_set("path", lua.create_string(
-            self.path.as_os_str().as_bytes())?
-        )?;
+        if let Some(data_dir) = &self.data_dir {
+            table.raw_set(
+                "data_dir",
+                lua.create_string(data_dir.as_os_str().as_bytes())?
+            )?;
+        }
 
         Ok(table)
     }
 
     pub fn from_lua(value: &LuaTable) -> Result<Self, LuaError> {
         Ok(Self {
-            path: value.get::<LuaString>("path")
-                .map(|path| PathBuf::from(path.to_string_lossy().to_string()))?
+            data_dir: value.get::<Option<LuaString>>("data_dir")
+                .map(|path| path.map(|path| {
+                    PathBuf::from(path.to_string_lossy().to_string())
+                }))?
         })
     }
 }
