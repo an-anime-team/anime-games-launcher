@@ -42,6 +42,7 @@
         <file preprocess="xml-stripblanks" alias="go-previous-symbolic.svg">images/icons/go-previous-symbolic.svg</file> <!-- Close store page button / previous carousel picture button -->
         <file preprocess="xml-stripblanks" alias="go-next-symbolic.svg">images/icons/go-next-symbolic.svg</file> <!-- Next carousel picture button -->
         <file preprocess="xml-stripblanks" alias="open-menu-symbolic.svg">images/icons/open-menu-symbolic.svg</file> <!-- Hamburger menu button -->
+        <file preprocess="xml-stripblanks" alias="folder-open-symbolic.svg">images/icons/folder-open-symbolic.svg</file> <!-- Move sandbox data dir button -->
 
         <!-- Standard adwaita / gtk icons -->
 

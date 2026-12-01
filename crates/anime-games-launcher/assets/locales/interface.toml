@@ -555,3 +555,15 @@ ru = "Папка данных игры"
 [game_sandbox_data_dir_description]
 en = "Path to directory in which the game integration should be storing the game files. When sandbox engine is available, this directory will become the only writable path."
 ru = "Путь к директории, в которой интеграция игры должна хранить игровые файлы. Если движок песочницы доступен - эта директория будет единственной доступной для записи."
+
+[game_sandbox_data_dir_missing]
+en = "Not specified"
+ru = "Не указано"
+
+[game_sandbox_data_dir_move_title]
+en = "Move"
+ru = "Переместить"
+
+[game_sandbox_data_dir_move_description]
+en = "Change game data directory path and move files to the new location"
+ru = "Изменить путь к директории с игровыми данными и переместить файлы в новую локацию"
