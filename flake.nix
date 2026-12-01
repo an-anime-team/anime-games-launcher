@@ -107,7 +107,7 @@
 
                     preFixup = ''
                         gappsWrapperArgs+=(
-                            --prefix PATH : "${lib.makeBinPath [ unzip p7zip ]}"
+                            --prefix PATH : "${lib.makeBinPath [ unzip p7zip bubblewrap ]}"
                         )
                     '';
                 };
