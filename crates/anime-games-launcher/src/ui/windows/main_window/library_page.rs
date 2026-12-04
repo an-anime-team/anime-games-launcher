@@ -25,11 +25,11 @@ use adw::prelude::*;
 use agl_core::tasks;
 use agl_games::api::{
     ActionsPipeline, GameComponentsGroup, GameEdition, GameIntegration,
-    GameLaunchInfo, GameSandboxInfo, GameSettingsGroup, GameVariant
+    GameLaunchInfo, GameSettingsGroup, GameVariant
 };
 
 use crate::{consts, config, i18n};
-use crate::games::GameLock;
+use crate::games::{GameLock, GameSandboxLock};
 use crate::ui::dialogs;
 use crate::ui::components::lazy_picture::ImagePath;
 use crate::ui::components::cards_list::{
@@ -135,10 +135,11 @@ pub enum LibraryPageInput {
     /// Update game sandbox settings cached in the loaded game package.
     SetGameSandbox {
         game_name: String,
-        sandbox: GameSandboxInfo
+        sandbox: GameSandboxLock
     },
 
     LaunchGame {
+        game_name: String,
         game_title: String,
         game_launch_info: GameLaunchInfo
     }
@@ -170,12 +171,13 @@ pub enum LibraryPageOutput {
         game_name: String,
         integration: Arc<GameIntegration>,
         variant: GameVariant,
-        sandbox: GameSandboxInfo
+        sandbox: GameSandboxLock
     },
 
     LaunchGame {
         game_title: String,
-        game_launch_info: GameLaunchInfo
+        game_launch_info: GameLaunchInfo,
+        env: HashMap<String, String>
     }
 }
 
@@ -280,8 +282,8 @@ impl SimpleAsyncComponent for LibraryPage {
                     GameLibraryDetailsOutput::OpenGameSandboxWindow { game_name, integration, variant }
                         => LibraryPageInput::OpenGameSandboxWindow { game_name, integration, variant },
 
-                    GameLibraryDetailsOutput::LaunchGame { game_title, game_launch_info }
-                        => LibraryPageInput::LaunchGame { game_title, game_launch_info }
+                    GameLibraryDetailsOutput::LaunchGame { game_name, game_title, game_launch_info }
+                        => LibraryPageInput::LaunchGame { game_name, game_title, game_launch_info }
                 }),
 
             games: HashMap::new()
@@ -590,10 +592,19 @@ impl SimpleAsyncComponent for LibraryPage {
                 }
             }
 
-            LibraryPageInput::LaunchGame { game_title, game_launch_info } => {
+            LibraryPageInput::LaunchGame {
+                game_name,
+                game_title,
+                game_launch_info
+            } => {
+                let Some(game_info) = self.games.get(&game_name) else {
+                    return;
+                };
+
                 let _ = sender.output(LibraryPageOutput::LaunchGame {
                     game_title,
-                    game_launch_info
+                    game_launch_info,
+                    env: game_info.package.sandbox.env.clone()
                 });
             }
         }

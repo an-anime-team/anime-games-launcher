@@ -22,9 +22,10 @@ use std::sync::Arc;
 use relm4::prelude::*;
 use adw::prelude::*;
 
-use agl_games::api::{GameVariant, GameIntegration, GameSandboxInfo};
+use agl_games::api::{GameVariant, GameIntegration};
 
 use crate::{consts, i18n};
+use crate::games::GameSandboxLock;
 use crate::ui::dialogs;
 
 use super::sandbox_move_files::{
@@ -36,14 +37,10 @@ use super::sandbox_move_files::{
 #[derive(Debug)]
 pub enum GameSandboxWindowInput {
     SetGame {
-        /// Unique game name. A game package lock filename is expected be used.
         game_name: String,
-
         integration: Arc<GameIntegration>,
         variant: GameVariant,
-
-        /// Sandbox settings currently stored in the game lock file.
-        sandbox: GameSandboxInfo
+        sandbox: GameSandboxLock
     },
 
     /// Select new game data directory, or move existing files to it.
@@ -51,6 +48,9 @@ pub enum GameSandboxWindowInput {
 
     /// New game data directory was selected.
     SetDataDir(PathBuf),
+
+    /// Add new environment variable from the current key and value entries.
+    EmitAddEnvironmentVariable,
 
     /// Sandbox window was closed.
     Closed
@@ -63,7 +63,7 @@ pub enum GameSandboxWindowOutput {
         /// Unique game name. A game package lock filename is expected be used.
         game_name: String,
 
-        sandbox: GameSandboxInfo
+        sandbox: GameSandboxLock
     },
 
     /// Game sandbox window was closed and the game integration should be
@@ -77,11 +77,17 @@ pub struct GameSandboxWindow {
 
     move_files_window: AsyncController<SandboxMoveFilesWindow>,
 
+    env_group: adw::PreferencesGroup,
+    env_rows: Vec<adw::ActionRow>,
+
+    env_key_row: adw::EntryRow,
+    env_value_row: adw::EntryRow,
+
     game_name: Option<String>,
     game_integration: Option<Arc<GameIntegration>>,
     game_variant: Option<GameVariant>,
 
-    sandbox: Option<GameSandboxInfo>
+    sandbox: Option<GameSandboxLock>
 }
 
 impl GameSandboxWindow {
@@ -137,7 +143,41 @@ impl SimpleAsyncComponent for GameSandboxWindow {
 
                         connect_activated => GameSandboxWindowInput::EmitMoveFiles
                     }
-                }
+                },
+
+                adw::PreferencesGroup {
+                    set_title: i18n!("game_sandbox_env_title")
+                        .unwrap_or("Environment variables"),
+
+                    #[wrap(Some)]
+                    set_header_suffix = &gtk::Button {
+                        add_css_class: "flat",
+
+                        adw::ButtonContent {
+                            set_icon_name: "list-add-symbolic",
+
+                            set_label: i18n!("game_sandbox_env_add")
+                                .unwrap_or("Add")
+                        },
+
+                        connect_clicked => GameSandboxWindowInput::EmitAddEnvironmentVariable
+                    },
+
+                    #[local_ref]
+                    env_key_row -> adw::EntryRow {
+                        set_title: i18n!("game_sandbox_env_key_title")
+                            .unwrap_or("Key")
+                    },
+
+                    #[local_ref]
+                    env_value_row -> adw::EntryRow {
+                        set_title: i18n!("game_sandbox_env_value_title")
+                            .unwrap_or("Value")
+                    }
+                },
+
+                #[local_ref]
+                env_group -> adw::PreferencesGroup,
             }
         }
     }
@@ -159,12 +199,22 @@ impl SimpleAsyncComponent for GameSandboxWindow {
                     }
                 }),
 
+            env_group: adw::PreferencesGroup::new(),
+            env_rows: Vec::new(),
+
+            env_key_row: adw::EntryRow::new(),
+            env_value_row: adw::EntryRow::new(),
+
             game_name: None,
             game_integration: None,
             game_variant: None,
 
             sandbox: None
         };
+
+        let env_group = &model.env_group;
+        let env_key_row = &model.env_key_row;
+        let env_value_row = &model.env_value_row;
 
         let widgets = view_output!();
 
@@ -195,6 +245,35 @@ impl SimpleAsyncComponent for GameSandboxWindow {
                 self.game_integration = Some(integration);
                 self.game_variant = Some(variant);
                 self.sandbox = Some(sandbox);
+
+                self.env_key_row.set_text("");
+                self.env_value_row.set_text("");
+
+                for row in self.env_rows.drain(..) {
+                    self.env_group.remove(&row);
+                }
+
+                let mut env = self.sandbox.as_ref()
+                    .map(|sandbox| {
+                        sandbox.env.iter()
+                            .map(|(name, value)| {
+                                (name.clone(), value.clone())
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                    .unwrap_or_default();
+
+                env.sort_by(|a, b| a.0.cmp(&b.0));
+
+                for (name, value) in env {
+                    let row = adw::ActionRow::builder()
+                        .title(&name)
+                        .subtitle(&value)
+                        .build();
+
+                    self.env_group.add(&row);
+                    self.env_rows.push(row);
+                }
             }
 
             GameSandboxWindowInput::EmitMoveFiles => {
@@ -241,11 +320,13 @@ impl SimpleAsyncComponent for GameSandboxWindow {
                     return;
                 };
 
-                let sandbox = GameSandboxInfo {
-                    data_dir
+                let Some(sandbox) = &mut self.sandbox else {
+                    return;
                 };
 
-                self.sandbox = Some(sandbox.clone());
+                sandbox.data_dir = data_dir;
+
+                let sandbox = sandbox.clone();
 
                 let _ = sender.output(GameSandboxWindowOutput::SandboxChanged {
                     game_name: game_name.clone(),
@@ -255,16 +336,53 @@ impl SimpleAsyncComponent for GameSandboxWindow {
                 self.window.close();
             }
 
+            GameSandboxWindowInput::EmitAddEnvironmentVariable => {
+                let key = self.env_key_row.text().to_string();
+                let value = self.env_value_row.text().to_string();
+
+                if key.is_empty() || value.is_empty() {
+                    return;
+                }
+
+                let Some(sandbox) = &mut self.sandbox else {
+                    return;
+                };
+
+                sandbox.env.insert(key.clone(), value.clone());
+
+                let row = adw::ActionRow::builder()
+                    .title(&key)
+                    .subtitle(&value)
+                    .build();
+
+                self.env_group.add(&row);
+                self.env_rows.push(row);
+
+                self.env_key_row.set_text("");
+                self.env_value_row.set_text("");
+            }
+
             GameSandboxWindowInput::Closed => {
+                let Some(game_name) = &self.game_name else {
+                    return;
+                };
+
                 let Some(integration) = &self.game_integration else {
                     return;
                 };
 
-                let Some(sandbox) = &self.sandbox else {
+                let Some(sandbox) = self.sandbox.clone() else {
                     return;
                 };
 
-                if let Err(err) = integration.set_sandbox_info(sandbox) {
+                let _ = sender.output(GameSandboxWindowOutput::SandboxChanged {
+                    game_name: game_name.clone(),
+                    sandbox: sandbox.clone()
+                });
+
+                let sandbox = sandbox.into();
+
+                if let Err(err) = integration.set_sandbox_info(&sandbox) {
                     tracing::error!(
                         ?err,
                         sandbox = ?sandbox,

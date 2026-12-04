@@ -106,6 +106,7 @@ pub enum GameLibraryDetailsOutput {
     },
 
     LaunchGame {
+        game_name: String,
         game_title: String,
         game_launch_info: GameLaunchInfo
     }
@@ -326,8 +327,7 @@ impl SimpleAsyncComponent for GameLibraryDetails {
                         gtk::Button {
                             add_css_class: "pill",
 
-                            // Hide sandbox settings if the sandboxing engine
-                            // is not available.
+                            // TODO: support other sandboxing engines in future.
                             set_visible: agl_games::sandbox::BWRAP_BINARY.is_some(),
 
                             adw::ButtonContent {
@@ -708,10 +708,12 @@ impl SimpleAsyncComponent for GameLibraryDetails {
             }
 
             GameLibraryDetailsInput::LaunchGame => {
-                if let Some(game_title) = &self.game_title
+                if let Some(game_name) = &self.game_name
+                    && let Some(game_title) = &self.game_title
                     && let Some(info) = &self.game_launch_info
                 {
                     let _ = sender.output(GameLibraryDetailsOutput::LaunchGame {
+                        game_name: game_name.clone(),
                         game_title: game_title.clone(),
                         game_launch_info: info.clone()
                     });

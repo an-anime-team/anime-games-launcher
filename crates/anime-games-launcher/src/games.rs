@@ -16,6 +16,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::Context;
@@ -65,6 +66,25 @@ pub fn get_name(name: Option<&str>, manifest_url: &str) -> String {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GameSandboxLock {
+    /// Path to the game data directory.
+    pub data_dir: PathBuf,
+
+    /// Environment variables applied to the game process when it's launched
+    /// inside the sandbox.
+    pub env: HashMap<String, String>
+}
+
+impl From<GameSandboxLock> for GameSandboxInfo {
+    #[inline]
+    fn from(value: GameSandboxLock) -> Self {
+        Self {
+            data_dir: value.data_dir
+        }
+    }
+}
+
 /// Lock file for a game package.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GameLock {
@@ -82,7 +102,7 @@ pub struct GameLock {
     pub scope: Option<ModuleScope>,
 
     /// agl-games sandbox settings applied to the game binary.
-    pub sandbox: GameSandboxInfo
+    pub sandbox: GameSandboxLock
 }
 
 impl GameLock {
@@ -95,7 +115,8 @@ impl GameLock {
             "scope": self.scope.as_ref()
                 .map(ModuleScope::to_json),
             "sandbox": {
-                "data_dir": self.sandbox.data_dir
+                "data_dir": self.sandbox.data_dir,
+                "env": self.sandbox.env
             }
         })
     }
@@ -129,9 +150,11 @@ impl GameLock {
                     .ok_or_else(|| anyhow::anyhow!("invalid 'lock' field value in game lock"))
             })?;
 
+        let sandbox = value.get("sandbox");
+
         // If the game data directory is not specified, then use the default
         // one derived from the game name and the persistent files directory.
-        let data_dir = value.get("sandbox")
+        let data_dir = sandbox
             .and_then(|sandbox| sandbox.get("data_dir"))
             .and_then(Json::as_str)
             .filter(|data_dir| !data_dir.is_empty())
@@ -142,6 +165,19 @@ impl GameLock {
                     &url
                 ))
             });
+
+        let env = sandbox
+            .and_then(|sandbox| sandbox.get("env"))
+            .and_then(Json::as_object)
+            .map(|env| {
+                env.iter()
+                    .filter_map(|(key, value)| {
+                        value.as_str()
+                            .map(|value| (key.clone(), value.to_string()))
+                    })
+                    .collect::<HashMap<_, _>>()
+            })
+            .unwrap_or_default();
 
         Ok(Self {
             url,
@@ -157,8 +193,9 @@ impl GameLock {
                     }
                 }),
 
-            sandbox: GameSandboxInfo {
-                data_dir
+            sandbox: GameSandboxLock {
+                data_dir,
+                env
             }
         })
     }
@@ -276,8 +313,9 @@ impl GameLock {
             manifest,
             lock,
             scope: None,
-            sandbox: GameSandboxInfo {
-                data_dir
+            sandbox: GameSandboxLock {
+                data_dir,
+                env: HashMap::new()
             }
         })
     }

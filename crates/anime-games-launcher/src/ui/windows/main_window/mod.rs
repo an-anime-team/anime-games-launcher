@@ -17,7 +17,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 use std::io::Read;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -52,11 +52,11 @@ use agl_runtime::runtime::{Runtime, ModulePaths};
 use agl_games::manifest::{GamesRegistryManifest, GameManifest};
 use agl_games::api::{
     GameVariant, GameIntegration, ActionsPipeline, GameLaunchInfo,
-    GameComponentsGroup, GameSandboxInfo, GameSettingsGroup
+    GameComponentsGroup, GameSettingsGroup
 };
 
 use crate::{consts, config, cache, games, i18n};
-use crate::games::GameLock;
+use crate::games::{GameLock, GameSandboxLock};
 use crate::ui::dialogs;
 use crate::ui::windows::about::AboutWindow;
 use crate::ui::windows::game_components::{
@@ -188,18 +188,19 @@ pub enum MainWindowMsg {
         game_name: String,
         integration: Arc<GameIntegration>,
         variant: GameVariant,
-        sandbox: GameSandboxInfo
+        sandbox: GameSandboxLock
     },
 
     /// Save new game sandbox settings to the game lock file.
     SetGameSandbox {
         game_name: String,
-        sandbox: GameSandboxInfo
+        sandbox: GameSandboxLock
     },
 
     LaunchGame {
         game_title: String,
-        game_launch_info: GameLaunchInfo
+        game_launch_info: GameLaunchInfo,
+        env: HashMap<String, String>
     },
 
     ReloadSelectedLibraryGameInfo {
@@ -510,8 +511,8 @@ impl SimpleAsyncComponent for MainWindow {
                     LibraryPageOutput::OpenGameSandboxWindow { game_name, integration, variant, sandbox }
                         => MainWindowMsg::OpenGameSandboxWindow { game_name, integration, variant, sandbox },
 
-                    LibraryPageOutput::LaunchGame { game_title, game_launch_info }
-                        => MainWindowMsg::LaunchGame { game_title, game_launch_info }
+                    LibraryPageOutput::LaunchGame { game_title, game_launch_info, env }
+                        => MainWindowMsg::LaunchGame { game_title, game_launch_info, env }
                 }),
 
             game_components_window: GameComponentsWindow::builder()
@@ -1460,7 +1461,9 @@ impl SimpleAsyncComponent for MainWindow {
                 };
 
                 // Set game sandbox info.
-                if let Err(err) = game_integration.set_sandbox_info(&lock.sandbox) {
+                let sandbox = lock.sandbox.clone();
+
+                if let Err(err) = game_integration.set_sandbox_info(&sandbox.into()) {
                     tracing::error!(
                         ?err,
                         url = lock.url,
@@ -1764,7 +1767,11 @@ impl SimpleAsyncComponent for MainWindow {
                 });
             }
 
-            MainWindowMsg::LaunchGame { game_title, game_launch_info } => {
+            MainWindowMsg::LaunchGame {
+                game_title,
+                game_launch_info,
+                env
+            } => {
                 let mut command = Command::new(&game_launch_info.binary);
 
                 // Prepare game launch command.
@@ -1794,12 +1801,17 @@ impl SimpleAsyncComponent for MainWindow {
                     command.stderr(Stdio::inherit());
                 }
 
+                let sandbox_options = agl_games::sandbox::SandboxOptions {
+                    env,
+                    ..Default::default()
+                };
+
                 // Wrap command to run in sandbox.
                 // FIXME: `match` is needed to fight borrow checker only; will
                 //        eventually be fixed in future rust releases.
                 let mut command = match agl_games::sandbox::wrap(
                     &command,
-                    &Default::default()
+                    &sandbox_options
                 ) {
                     Ok(command) => command,
                     Err(_) => {

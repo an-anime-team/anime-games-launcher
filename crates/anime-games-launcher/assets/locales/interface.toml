@@ -588,6 +588,22 @@ ru = "Выбрать"
 en = "Select game data directory"
 ru = "Выбрать папку данных игры"
 
+[game_sandbox_env_title]
+en = "Environment variables"
+ru = "Переменные окружения"
+
+[game_sandbox_env_add]
+en = "Add"
+ru = "Добавить"
+
+[game_sandbox_env_key_title]
+en = "Key"
+ru = "Ключ"
+
+[game_sandbox_env_value_title]
+en = "Value"
+ru = "Значение"
+
 [game_sandbox_move_files_keep_files_title]
 en = "Keep original files"
 ru = "Оставить оригинальные файлы"
