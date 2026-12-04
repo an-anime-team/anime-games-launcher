@@ -405,7 +405,7 @@ impl SimpleAsyncComponent for SandboxMoveFilesWindow {
                             data_dir
                         });
 
-                        self.window.close();
+                        self.window.force_close();
                     }
 
                     Err(err) => {
