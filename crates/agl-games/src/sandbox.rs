@@ -44,15 +44,26 @@ pub struct SandboxOptions {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct SandboxMountOption {
-    /// Original file or directory path.
-    pub host_path: PathBuf,
+pub enum SandboxMountOption {
+    /// Bind mount a host file or directory into the sandbox.
+    Bind {
+        /// Original file or directory path.
+        host_path: PathBuf,
 
-    /// Path within the sandbox.
-    pub sandbox_path: PathBuf,
+        /// Path within the sandbox.
+        sandbox_path: PathBuf,
 
-    /// Make file or directory read-only.
-    pub read_only: bool
+        /// Make file or directory read-only.
+        read_only: bool
+    },
+
+    /// Mount a new empty temporary filesystem, hiding the original content of
+    /// the mount point.
+    Tmpfs {
+        /// Path within the sandbox to mount the filesystem on. This path must
+        /// exist.
+        sandbox_path: PathBuf
+    }
 }
 
 /// Wrap existing command with sandbox options. Return `Ok` if command was
@@ -69,48 +80,54 @@ pub fn wrap<'a>(
     // Build bwrap command.
     let mut sb_command = Command::new(bwrap);
 
-    // Standard virtual filesystems.
+    // Make the whole host filesystem available, but read-only. bwrap 0.12+
+    // makes this bind recursive, so nested mounts are read-only as well.
+    sb_command.args(["--ro-bind", "/", "/"]);
+
+    // New device filesystem with writable /dev/shm and /dev/pts, plus access
+    // to the devices games usually need.
     sb_command.args(["--dev", "/dev"]);
+
+    for path in ["/dev/dri", "/dev/input", "/dev/snd"] {
+        sb_command.args(["--dev-bind-try", path, path]);
+    }
+
     sb_command.args(["--proc", "/proc"]);
-    sb_command.args(["--tmpfs", "/tmp"]);
 
-    if matches!(std::fs::exists("/dev/dri"), Ok(true)) {
-        sb_command.args(["--dev-bind", "/dev/dri", "/dev/dri"]);
-    }
-
-    // Standard paths.
-    for path in ["/usr/lib", "/usr/lib64", "/usr/bin", "/usr/share", "/etc"] {
-        if matches!(std::fs::exists(path), Ok(true)) {
-            sb_command.args(["--ro-bind", path, path]);
-        }
-    }
-
-    // Wayland, pipewire, pulse audio.
-    if let Ok(runtime_dir) = std::env::var("XDG_RUNTIME_DIR") {
-        let wayland_dir = format!("{runtime_dir}/wayland-1");
-        let pipewire_dir = format!("{runtime_dir}/pipewire-0");
-        let pulse_dir = format!("{runtime_dir}/pulse");
-
-        sb_command.args(["--dir", &runtime_dir]);
-
-        for path in [wayland_dir, pipewire_dir, pulse_dir] {
-            if matches!(std::fs::exists(&path), Ok(true)) {
-                sb_command.args(["--ro-bind", &path, &path]);
-            }
-        }
+    // System temporary directory is the second and last writable location.
+    if matches!(std::fs::exists("/tmp"), Ok(true)) {
+        sb_command.args(["--bind", "/tmp", "/tmp"]);
     }
 
     // Add mount options.
     for mount in &options.mounts {
-        if matches!(std::fs::exists(&mount.host_path), Ok(true)) {
-            if mount.read_only {
-                sb_command.arg("--ro-bind");
-                sb_command.arg(&mount.host_path);
-                sb_command.arg(&mount.sandbox_path);
-            } else {
-                sb_command.arg("--bind");
-                sb_command.arg(&mount.host_path);
-                sb_command.arg(&mount.sandbox_path);
+        match mount {
+            SandboxMountOption::Bind {
+                host_path,
+                sandbox_path,
+                read_only
+            } => {
+                if !matches!(std::fs::exists(host_path), Ok(true)) {
+                    continue;
+                }
+
+                if *read_only {
+                    sb_command.arg("--ro-bind");
+                } else {
+                    sb_command.arg("--bind");
+                }
+
+                sb_command.arg(host_path);
+                sb_command.arg(sandbox_path);
+            }
+
+            SandboxMountOption::Tmpfs { sandbox_path } => {
+                // bwrap is not able to create new mount points in the
+                // read-only filesystem, so only existing paths can be masked.
+                if matches!(std::fs::exists(sandbox_path), Ok(true)) {
+                    sb_command.arg("--tmpfs");
+                    sb_command.arg(sandbox_path);
+                }
             }
         }
     }

@@ -200,7 +200,7 @@ pub enum MainWindowMsg {
     LaunchGame {
         game_title: String,
         game_launch_info: GameLaunchInfo,
-        env: HashMap<String, String>
+        sandbox: GameSandboxLock
     },
 
     ReloadSelectedLibraryGameInfo {
@@ -515,8 +515,8 @@ impl SimpleAsyncComponent for MainWindow {
                     LibraryPageOutput::OpenGameSandboxWindow { game_name, integration, variant, sandbox }
                         => MainWindowMsg::OpenGameSandboxWindow { game_name, integration, variant, sandbox },
 
-                    LibraryPageOutput::LaunchGame { game_title, game_launch_info, env }
-                        => MainWindowMsg::LaunchGame { game_title, game_launch_info, env }
+                    LibraryPageOutput::LaunchGame { game_title, game_launch_info, sandbox }
+                        => MainWindowMsg::LaunchGame { game_title, game_launch_info, sandbox }
                 }),
 
             game_components_window: GameComponentsWindow::builder()
@@ -1822,7 +1822,7 @@ impl SimpleAsyncComponent for MainWindow {
             MainWindowMsg::LaunchGame {
                 game_title,
                 game_launch_info,
-                env
+                sandbox
             } => {
                 let mut command = Command::new(&game_launch_info.binary);
 
@@ -1853,9 +1853,35 @@ impl SimpleAsyncComponent for MainWindow {
                     command.stderr(Stdio::inherit());
                 }
 
+                let mut mounts = vec![
+                    agl_games::sandbox::SandboxMountOption::Bind {
+                        host_path: sandbox.data_dir.clone(),
+                        sandbox_path: sandbox.data_dir.clone(),
+                        read_only: false
+                    }
+                ];
+
+                // Mask directories with secrets that must not be visible to
+                // the game process.
+                for path in &config::startup().runtime_private_paths {
+                    let Ok(path) = path.canonicalize() else {
+                        continue;
+                    };
+
+                    if path.is_dir()
+                        && !path.starts_with("/tmp")
+                        && !path.starts_with("/dev")
+                        && !path.starts_with("/proc")
+                    {
+                        mounts.push(agl_games::sandbox::SandboxMountOption::Tmpfs {
+                            sandbox_path: path
+                        });
+                    }
+                }
+
                 let sandbox_options = agl_games::sandbox::SandboxOptions {
-                    env,
-                    ..Default::default()
+                    mounts,
+                    env: sandbox.env
                 };
 
                 // Wrap command to run in sandbox.

@@ -177,7 +177,7 @@ pub enum LibraryPageOutput {
     LaunchGame {
         game_title: String,
         game_launch_info: GameLaunchInfo,
-        env: HashMap<String, String>
+        sandbox: GameSandboxLock
     }
 }
 
@@ -604,7 +604,7 @@ impl SimpleAsyncComponent for LibraryPage {
                 let _ = sender.output(LibraryPageOutput::LaunchGame {
                     game_title,
                     game_launch_info,
-                    env: game_info.package.sandbox.env.clone()
+                    sandbox: game_info.package.sandbox.clone()
                 });
             }
         }
