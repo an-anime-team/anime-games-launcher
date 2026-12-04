@@ -170,7 +170,7 @@ pub enum LibraryPageOutput {
         game_name: String,
         integration: Arc<GameIntegration>,
         variant: GameVariant,
-        sandbox: Option<GameSandboxInfo>
+        sandbox: GameSandboxInfo
     },
 
     LaunchGame {
@@ -572,14 +572,15 @@ impl SimpleAsyncComponent for LibraryPage {
                 integration,
                 variant
             } => {
-                let sandbox = self.games.get(&game_name)
-                    .and_then(|game_info| game_info.package.sandbox.clone());
+                let Some(game_info) = self.games.get(&game_name) else {
+                    return;
+                };
 
                 let _ = sender.output(LibraryPageOutput::OpenGameSandboxWindow {
                     game_name,
                     integration,
                     variant,
-                    sandbox
+                    sandbox: game_info.package.sandbox.clone()
                 });
             }
 
@@ -589,7 +590,7 @@ impl SimpleAsyncComponent for LibraryPage {
                     .ok();
 
                 if let Some(game_info) = self.games.get_mut(&game_name) {
-                    game_info.package.sandbox = Some(sandbox.clone());
+                    game_info.package.sandbox = sandbox.clone();
 
                     if let Err(err) = game_info.integration.set_sandbox_info(&sandbox) {
                         let title = match &lang {

@@ -188,7 +188,7 @@ pub enum MainWindowMsg {
         game_name: String,
         integration: Arc<GameIntegration>,
         variant: GameVariant,
-        sandbox: Option<GameSandboxInfo>
+        sandbox: GameSandboxInfo
     },
 
     /// Save new game sandbox settings to the game lock file.
@@ -987,11 +987,13 @@ impl SimpleAsyncComponent for MainWindow {
 
                 let lock = tasks::fs::read(entry.path()).await?;
 
-                let lock = serde_json::from_slice::<Json>(&lock)
+                let value = serde_json::from_slice::<Json>(&lock)
                     .context("failed to decode json file with game package lock")?;
 
-                let mut lock = GameLock::from_json(&lock)
-                    .context("failed to deserialize game package lock")?;
+                let mut lock = GameLock::from_json(
+                    &value,
+                    &config.packages_persistent_path
+                ).context("failed to deserialize game package lock")?;
 
                 let title = match &lang {
                     Ok(lang) => lock.manifest.game.title.translate(lang),
@@ -1441,10 +1443,8 @@ impl SimpleAsyncComponent for MainWindow {
                     }
                 };
 
-                // Set game sandbox info if it's presented.
-                if let Some(sandbox_info) = &lock.sandbox
-                    && let Err(err) = game_integration.set_sandbox_info(sandbox_info)
-                {
+                // Set game sandbox info.
+                if let Err(err) = game_integration.set_sandbox_info(&lock.sandbox) {
                     tracing::error!(
                         ?err,
                         url = lock.url,
@@ -1720,7 +1720,7 @@ impl SimpleAsyncComponent for MainWindow {
                 let result = async {
                     let mut lock = GameLock::load(&game_name).await?;
 
-                    lock.sandbox = Some(sandbox.clone());
+                    lock.sandbox = sandbox.clone();
 
                     lock.save(&game_name).await
                 }.await;

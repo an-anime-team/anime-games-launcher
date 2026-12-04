@@ -43,7 +43,7 @@ pub enum GameSandboxWindowInput {
         variant: GameVariant,
 
         /// Sandbox settings currently stored in the game lock file.
-        sandbox: Option<GameSandboxInfo>
+        sandbox: GameSandboxInfo
     },
 
     /// Select new game data directory, or move existing files to it.
@@ -80,10 +80,8 @@ pub struct GameSandboxWindow {
 impl GameSandboxWindow {
     /// Text representation of the game data directory shown in the UI.
     fn data_dir_text(&self) -> String {
-        match self.sandbox.as_ref()
-            .and_then(|sandbox| sandbox.data_dir.as_ref())
-        {
-            Some(data_dir) => data_dir.to_string_lossy().to_string(),
+        match &self.sandbox {
+            Some(sandbox) => sandbox.data_dir.to_string_lossy().to_string(),
 
             None => i18n!("game_sandbox_data_dir_missing")
                 .unwrap_or("Not specified")
@@ -190,7 +188,7 @@ impl SimpleAsyncComponent for GameSandboxWindow {
                 self.game_name = Some(game_name);
                 self.game_integration = Some(integration);
                 self.game_variant = Some(variant);
-                self.sandbox = sandbox;
+                self.sandbox = Some(sandbox);
             }
 
             GameSandboxWindowInput::EmitMoveFiles => {
@@ -199,7 +197,7 @@ impl SimpleAsyncComponent for GameSandboxWindow {
                 // no files to move, and we can simply ask user to select a new
                 // data directory.
                 let from = self.sandbox.as_ref()
-                    .and_then(|sandbox| sandbox.data_dir.clone())
+                    .map(|sandbox| sandbox.data_dir.clone())
                     .filter(|data_dir| data_dir.is_dir());
 
                 match from {
@@ -238,7 +236,7 @@ impl SimpleAsyncComponent for GameSandboxWindow {
                 };
 
                 let sandbox = GameSandboxInfo {
-                    data_dir: Some(data_dir)
+                    data_dir
                 };
 
                 self.sandbox = Some(sandbox.clone());

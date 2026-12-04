@@ -168,7 +168,7 @@ type SandboxInfo = {
     // priveleges. Runtime-related paths will be mounted as read-only, and other
     // directories may be inaccessible depending on the platform. Make sure to
     // download all game-related content under this path.
-    data_dir?: string;
+    data_dir: string;
 };
 
 type GameLaunchInfo = {

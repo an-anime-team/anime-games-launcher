@@ -597,8 +597,8 @@ en = "Select game data directory"
 ru = "Выбрать папку данных игры"
 
 [game_sandbox_move_files_keep_files_title]
-en = "Keep files"
-ru = "Оставить файлы"
+en = "Keep original files"
+ru = "Оставить оригинальные файлы"
 
 [game_sandbox_move_files_keep_files_description]
 en = "Do not delete files from the current location"
@@ -619,7 +619,3 @@ ru = "Использовать новее"
 [game_sandbox_move_files_on_match_replace]
 en = "Replace"
 ru = "Заменить"
-
-[game_sandbox_move_files_progress_title]
-en = "Moving files"
-ru = "Перенос файлов"

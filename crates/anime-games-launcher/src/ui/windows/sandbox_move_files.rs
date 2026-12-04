@@ -67,13 +67,13 @@ pub enum SandboxMoveFilesWindowOutput {
 pub struct SandboxMoveFilesWindow {
     window: adw::PreferencesDialog,
 
-    from: Option<PathBuf>,
-    to: Option<PathBuf>,
+    from_path: Option<PathBuf>,
+    to_path: Option<PathBuf>,
 
     keep_files: bool,
     conflict: FileConflictPolicy,
 
-    moving: bool,
+    is_moving: bool,
     progress_text: String,
     progress_fraction: f64
 }
@@ -81,14 +81,14 @@ pub struct SandboxMoveFilesWindow {
 impl SandboxMoveFilesWindow {
     /// Text representation of the files source directory shown in the UI.
     fn current_text(&self) -> String {
-        self.from.as_ref()
+        self.from_path.as_ref()
             .map(|path| path.to_string_lossy().to_string())
             .unwrap_or_default()
     }
 
     /// Text representation of the destination directory shown in the UI.
     fn destination_text(&self) -> String {
-        self.to.as_ref()
+        self.to_path.as_ref()
             .map(|path| path.to_string_lossy().to_string())
             .unwrap_or_else(|| {
                 i18n!("game_sandbox_move_files_to_path_missing")
@@ -110,25 +110,45 @@ impl SimpleAsyncComponent for SandboxMoveFilesWindow {
             set_title: i18n!("game_sandbox_move_files_title")
                 .unwrap_or("Move files"),
 
-            set_content_width: 800,
-            set_content_height: 600,
+            set_content_width: 600,
+            set_content_height: 400,
 
             #[watch]
-            set_can_close: !model.moving,
+            set_can_close: !model.is_moving,
 
             add_css_class?: consts::APP_DEBUG.then_some("devel"),
 
             add = &adw::PreferencesPage {
                 add = &adw::PreferencesGroup {
                     #[watch]
-                    set_visible: !model.moving,
+                    set_visible: !model.is_moving,
+
+                    set_title: i18n!("game_sandbox_move_files_title")
+                        .unwrap_or("Move files"),
+
+                    #[wrap(Some)]
+                    set_header_suffix = &gtk::Button {
+                        add_css_class: "flat",
+
+                        #[watch]
+                        set_sensitive: model.to_path.is_some(),
+
+                        adw::ButtonContent {
+                            set_icon_name: "folder-open-symbolic",
+
+                            set_label: i18n!("game_sandbox_data_dir_move_title")
+                                .unwrap_or("Move")
+                        },
+
+                        connect_clicked => SandboxMoveFilesWindowInput::StartMove
+                    },
 
                     adw::ActionRow {
                         set_title: i18n!("game_sandbox_move_files_from_path_title")
                             .unwrap_or("Current location"),
 
                         #[watch]
-                        set_subtitle: &model.current_text(),
+                        set_subtitle: &model.current_text()
                     },
 
                     adw::ActionRow {
@@ -156,7 +176,7 @@ impl SimpleAsyncComponent for SandboxMoveFilesWindow {
 
                     adw::SwitchRow {
                         set_title: i18n!("game_sandbox_move_files_keep_files_title")
-                            .unwrap_or("Keep files"),
+                            .unwrap_or("Keep original files"),
 
                         set_subtitle: i18n!("game_sandbox_move_files_keep_files_description")
                             .unwrap_or("Do not delete files from the current location"),
@@ -208,49 +228,45 @@ impl SimpleAsyncComponent for SandboxMoveFilesWindow {
                                 ));
                             }
                         }
-                    },
-
-                    gtk::Button {
-                        set_halign: gtk::Align::Start,
-
-                        set_margin_top: 6,
-                        set_margin_bottom: 6,
-
-                        set_css_classes: &["pill", "suggested-action"],
-
-                        adw::ButtonContent {
-                            set_icon_name: "folder-open-symbolic",
-
-                            set_label: i18n!("game_sandbox_data_dir_move_title")
-                                .unwrap_or("Move")
-                        },
-
-                        connect_clicked => SandboxMoveFilesWindowInput::StartMove
                     }
                 },
 
                 add = &adw::PreferencesGroup {
                     #[watch]
-                    set_visible: model.moving,
+                    set_visible: model.is_moving,
 
                     adw::ActionRow {
-                        set_title: i18n!("game_sandbox_move_files_progress_title")
-                            .unwrap_or("Moving files"),
+                        set_title: i18n!("game_sandbox_move_files_from_path_title")
+                            .unwrap_or("Current location"),
 
                         #[watch]
-                        set_subtitle: &model.progress_text
+                        set_subtitle: &model.current_text()
                     },
 
-                    gtk::ProgressBar {
-                        set_margin_start: 12,
-                        set_margin_end: 12,
-                        set_margin_top: 6,
-                        set_margin_bottom: 12,
-
-                        set_show_text: true,
+                    adw::ActionRow {
+                        set_title: i18n!("game_sandbox_move_files_to_path_title")
+                            .unwrap_or("New location"),
 
                         #[watch]
-                        set_fraction: model.progress_fraction
+                        set_subtitle: &model.destination_text()
+                    },
+
+                    adw::ActionRow {
+                        set_title: "Moving files",
+
+                        #[watch]
+                        set_subtitle: &model.progress_text,
+
+                        add_suffix = &gtk::ProgressBar {
+                            set_hexpand: true,
+                            set_show_text: true,
+
+                            set_valign: gtk::Align::Center,
+                            set_halign: gtk::Align::Fill,
+
+                            #[watch]
+                            set_fraction: model.progress_fraction
+                        }
                     }
                 }
             }
@@ -265,13 +281,13 @@ impl SimpleAsyncComponent for SandboxMoveFilesWindow {
         let model = Self {
             window: root.clone(),
 
-            from: None,
-            to: None,
+            from_path: None,
+            to_path: None,
 
             keep_files: false,
-            conflict: FileConflictPolicy::default(),
+            conflict: FileConflictPolicy::Replace,
 
-            moving: false,
+            is_moving: false,
             progress_text: String::new(),
             progress_fraction: 0.0
         };
@@ -288,13 +304,13 @@ impl SimpleAsyncComponent for SandboxMoveFilesWindow {
     ) {
         match msg {
             SandboxMoveFilesWindowInput::SetData { from } => {
-                self.from = Some(from);
-                self.to = None;
+                self.from_path = Some(from);
+                self.to_path = None;
 
                 self.keep_files = false;
-                self.conflict = FileConflictPolicy::default();
+                self.conflict = FileConflictPolicy::Replace;
 
-                self.moving = false;
+                self.is_moving = false;
                 self.progress_text = String::new();
                 self.progress_fraction = 0.0;
 
@@ -325,7 +341,7 @@ impl SimpleAsyncComponent for SandboxMoveFilesWindow {
             }
 
             SandboxMoveFilesWindowInput::FolderSelected(path) => {
-                self.to = Some(path);
+                self.to_path = Some(path);
             }
 
             SandboxMoveFilesWindowInput::SetKeepFiles(keep_files) => {
@@ -337,11 +353,14 @@ impl SimpleAsyncComponent for SandboxMoveFilesWindow {
             }
 
             SandboxMoveFilesWindowInput::StartMove => {
-                let (Some(from), Some(to)) = (self.from.clone(), self.to.clone()) else {
+                let (Some(from), Some(to)) = (
+                    self.from_path.clone(),
+                    self.to_path.clone()
+                ) else {
                     return;
                 };
 
-                self.moving = true;
+                self.is_moving = true;
                 self.progress_text = String::new();
                 self.progress_fraction = 0.0;
 
@@ -378,7 +397,7 @@ impl SimpleAsyncComponent for SandboxMoveFilesWindow {
             }
 
             SandboxMoveFilesWindowInput::Finished(result) => {
-                self.moving = false;
+                self.is_moving = false;
 
                 match result {
                     Ok(data_dir) => {

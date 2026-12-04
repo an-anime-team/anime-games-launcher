@@ -26,29 +26,28 @@ pub struct GameSandboxInfo {
     /// Path to directory where game data should be stored. Files outside of
     /// this directory will not be accessible. Persistent, temporary, and other
     /// runtime directories will be mounted as read-only.
-    pub data_dir: Option<PathBuf>
+    pub data_dir: PathBuf
 }
 
 impl GameSandboxInfo {
     pub fn to_lua(&self, lua: &Lua) -> Result<LuaTable, LuaError> {
         let table = lua.create_table_with_capacity(0, 1)?;
 
-        if let Some(data_dir) = &self.data_dir {
-            table.raw_set(
-                "data_dir",
-                lua.create_string(data_dir.as_os_str().as_bytes())?
-            )?;
-        }
+        table.raw_set(
+            "data_dir",
+            lua.create_string(self.data_dir.as_os_str().as_bytes())?
+        )?;
 
         Ok(table)
     }
 
     pub fn from_lua(value: &LuaTable) -> Result<Self, LuaError> {
         Ok(Self {
-            data_dir: value.get::<Option<LuaString>>("data_dir")
-                .map(|path| path.map(|path| {
-                    PathBuf::from(path.to_string_lossy().to_string())
-                }))?
+            data_dir: PathBuf::from(
+                value.get::<LuaString>("data_dir")?
+                    .to_string_lossy()
+                    .to_string()
+            )
         })
     }
 }
