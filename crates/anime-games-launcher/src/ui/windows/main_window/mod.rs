@@ -233,7 +233,10 @@ pub struct MainWindow {
 
     storage: Storage,
     runtime: Runtime,
-    scopes_list: ScopesList
+    scopes_list: ScopesList,
+
+    /// Module keys of the loaded game integrations by game name.
+    game_modules: HashMap<String, Vec<String>>
 }
 
 impl std::fmt::Debug for MainWindow {
@@ -255,6 +258,7 @@ impl std::fmt::Debug for MainWindow {
             .field("storage", &self.storage)
             .field("runtime", &"Runtime")
             .field("scopes_list", &self.scopes_list)
+            .field("game_modules", &self.game_modules)
             .finish()
     }
 }
@@ -617,7 +621,9 @@ impl SimpleAsyncComponent for MainWindow {
             storage,
             runtime,
 
-            scopes_list: ScopesList::default()
+            scopes_list: ScopesList::default(),
+
+            game_modules: HashMap::new()
         };
 
         // Named like this to supress relm4 view macro warning.
@@ -1315,11 +1321,16 @@ impl SimpleAsyncComponent for MainWindow {
                     persistent_dir: config.packages_persistent_path.clone()
                 };
 
-                // Add game's scope to all the game integration resources.
-                if let Some(scope) = &lock.scope {
-                    for hash in lock.lock.resources.keys() {
-                        self.scopes_list.add_module_scope(*hash, scope.clone());
-                    }
+                // Add game's scope and the sandbox data directory to all the
+                // game integration resources.
+                let mut game_scope = lock.scope.clone()
+                    .unwrap_or_default();
+
+                game_scope.sandbox_read_paths.push(lock.sandbox.data_dir.clone());
+                game_scope.sandbox_write_paths.push(lock.sandbox.data_dir.clone());
+
+                for hash in lock.lock.resources.keys() {
+                    self.scopes_list.add_module_scope(*hash, game_scope.clone());
                 }
 
                 // Load the game integration.
@@ -1383,6 +1394,17 @@ impl SimpleAsyncComponent for MainWindow {
 
                     return;
                 };
+
+                // Collect keys of the modules that can be loaded for this game.
+                // They're used to update their sandbox scopes at runtime.
+                let mut module_keys = lock.lock.resources.keys()
+                    .map(|hash| format!("{}#module", hash.to_base32()))
+                    .collect::<Vec<_>>();
+
+                module_keys.push(module_key.clone());
+
+                module_keys.sort();
+                module_keys.dedup();
 
                 let game_integration = self.runtime.get_value::<LuaTable>(module_key)
                     .transpose()
@@ -1479,6 +1501,8 @@ impl SimpleAsyncComponent for MainWindow {
                     );
                 }
 
+                self.game_modules.insert(name.clone(), module_keys);
+
                 self.library_page.emit(LibraryPageInput::AddGame {
                     name,
                     package: lock,
@@ -1488,6 +1512,8 @@ impl SimpleAsyncComponent for MainWindow {
             }
 
             MainWindowMsg::DeleteGamePackage(name) => {
+                self.game_modules.remove(&name);
+
                 self.library_page.emit(LibraryPageInput::DeleteGamePackage(name));
             }
 
@@ -1739,26 +1765,52 @@ impl SimpleAsyncComponent for MainWindow {
                 let result = async {
                     let mut lock = GameLock::load(&game_name).await?;
 
+                    let prev_data_dir = lock.sandbox.data_dir.clone();
+
                     lock.sandbox = sandbox.clone();
 
-                    lock.save(&game_name).await
+                    lock.save(&game_name).await?;
+
+                    Ok::<_, anyhow::Error>(prev_data_dir)
                 }.await;
 
-                if let Err(err) = result {
-                    tracing::error!(
-                        ?err,
-                        ?game_name,
-                        sandbox = ?sandbox,
-                        "failed to save game sandbox settings"
-                    );
+                let prev_data_dir = match result {
+                    Ok(prev_data_dir) => prev_data_dir,
 
-                    dialogs::error(
-                        i18n!("failed_save_game_sandbox")
-                            .unwrap_or("Failed to save game sandbox settings"),
-                        err.to_string()
-                    );
+                    Err(err) => {
+                        tracing::error!(
+                            ?err,
+                            ?game_name,
+                            sandbox = ?sandbox,
+                            "failed to save game sandbox settings"
+                        );
 
-                    return;
+                        dialogs::error(
+                            i18n!("failed_save_game_sandbox")
+                                .unwrap_or("Failed to save game sandbox settings"),
+                            err.to_string()
+                        );
+
+                        return;
+                    }
+                };
+
+                // Update sandbox scopes of the loaded game modules so the
+                // runtime APIs can access the new data directory.
+                if prev_data_dir != sandbox.data_dir
+                    && let Some(module_keys) = self.game_modules.get(&game_name)
+                {
+                    let new_data_dir = sandbox.data_dir.clone();
+
+                    for module_key in module_keys {
+                        self.runtime.update_module_scope(module_key, |scope| {
+                            scope.sandbox_read_paths.retain(|path| path != &prev_data_dir);
+                            scope.sandbox_write_paths.retain(|path| path != &prev_data_dir);
+
+                            scope.sandbox_read_paths.push(new_data_dir.clone());
+                            scope.sandbox_write_paths.push(new_data_dir.clone());
+                        });
+                    }
                 }
 
                 self.library_page.emit(LibraryPageInput::SetGameSandbox {

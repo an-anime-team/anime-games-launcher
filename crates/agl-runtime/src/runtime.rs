@@ -16,6 +16,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 
@@ -86,7 +87,8 @@ pub struct ModulePaths {
 /// provide them with scoped permissions.
 pub struct Runtime {
     lua: Lua,
-    api: Api
+    api: Api,
+    modules: RwLock<HashMap<String, ModuleContext>>
 }
 
 impl Runtime {
@@ -113,7 +115,8 @@ impl Runtime {
 
         Ok(Self {
             lua: options.lua.clone(),
-            api: Api::new(options, context)?
+            api: Api::new(options, context)?,
+            modules: RwLock::new(HashMap::new())
         })
     }
 
@@ -129,23 +132,14 @@ impl Runtime {
         Ok(())
     }
 
-    /// Try to create a luau module environment from provided permissions scope.
-    fn create_env_from_scope(
+    /// Try to create a luau module environment from the given module context.
+    fn create_env_from_context(
         &self,
-        temp_dir: PathBuf,
-        module_dir: PathBuf,
-        persistent_dir: PathBuf,
-        module_key: String,
-        scope: ModuleScope
+        context: &ModuleContext,
+        module_key: String
     ) -> Result<LuaTable, RuntimeError> {
         // Create environment table with the standard library APIs.
-        let env = self.api.create_env(&ModuleContext {
-            temp_dir: Arc::new(temp_dir),
-            module_dir: Arc::new(module_dir),
-            persistent_dir: Arc::new(persistent_dir),
-
-            scope: Arc::new(RwLock::new(scope))
-        })?;
+        let env = self.api.create_env(context)?;
 
         fn load_value(
             lua: &Lua,
@@ -387,13 +381,17 @@ impl Runtime {
         // Read the values table from the engine.
         let values_table = engine_table.raw_get::<LuaTable>("values")?;
 
+        let context = ModuleContext {
+            temp_dir: Arc::new(paths.temp_dir),
+            module_dir: Arc::new(paths.modules_dir.join(module_hash.to_base32())),
+            persistent_dir: Arc::new(paths.persistent_dir),
+            scope: Arc::new(RwLock::new(module.scope))
+        };
+
         // Create environment for the module.
-        let env = self.create_env_from_scope(
-            paths.temp_dir,
-            paths.modules_dir.join(module_hash.to_base32()),
-            paths.persistent_dir,
-            key.clone(),
-            module.scope
+        let env = self.create_env_from_context(
+            &context,
+            key.clone()
         )?;
 
         // Execute the module.
@@ -403,9 +401,39 @@ impl Runtime {
             .call::<LuaValue>(())?;
 
         // Insert the module's result into the table.
-        values_table.raw_set(key, result)?;
+        values_table.raw_set(key.clone(), result)?;
+
+        // Store the module context to allow updating its scope at runtime.
+        if let Ok(mut contexts) = self.modules.write() {
+            contexts.insert(key, context);
+        }
 
         Ok(())
+    }
+
+    /// Update sandbox scope of the module loaded under the given key.
+    ///
+    /// Return `true` if the module is loaded and its scope was updated.
+    pub fn update_module_scope(
+        &self,
+        key: impl AsRef<str>,
+        update: impl FnOnce(&mut ModuleScope)
+    ) -> bool {
+        let Ok(contexts) = self.modules.read() else {
+            return false;
+        };
+
+        let Some(context) = contexts.get(key.as_ref()) else {
+            return false;
+        };
+
+        let Ok(mut scope) = context.scope.write() else {
+            return false;
+        };
+
+        update(&mut scope);
+
+        true
     }
 
     /// Try to load all the packages and luau modules from provided Anime Games
