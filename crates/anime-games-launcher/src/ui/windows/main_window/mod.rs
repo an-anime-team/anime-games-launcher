@@ -54,6 +54,7 @@ use agl_games::api::{
     GameVariant, GameIntegration, ActionsPipeline, GameLaunchInfo,
     GameComponentsGroup, GameSettingsGroup
 };
+use agl_games::sandbox::SandboxMountOption;
 
 use crate::{consts, config, cache, games, i18n};
 use crate::games::{GameLock, GameSandboxLock};
@@ -1853,8 +1854,28 @@ impl SimpleAsyncComponent for MainWindow {
                     command.stderr(Stdio::inherit());
                 }
 
+                let config = config::startup();
+
                 let mut mounts = vec![
-                    agl_games::sandbox::SandboxMountOption::Bind {
+                    SandboxMountOption::Bind {
+                        host_path: config.packages_persistent_path.clone(),
+                        sandbox_path: config.packages_persistent_path.clone(),
+                        read_only: false
+                    },
+
+                    SandboxMountOption::Bind {
+                        host_path: config.packages_modules_path.clone(),
+                        sandbox_path: config.packages_modules_path.clone(),
+                        read_only: false
+                    },
+
+                    SandboxMountOption::Bind {
+                        host_path: config.packages_temporary_path.clone(),
+                        sandbox_path: config.packages_temporary_path.clone(),
+                        read_only: false
+                    },
+
+                    SandboxMountOption::Bind {
                         host_path: sandbox.data_dir.clone(),
                         sandbox_path: sandbox.data_dir.clone(),
                         read_only: false
@@ -1863,7 +1884,7 @@ impl SimpleAsyncComponent for MainWindow {
 
                 // Mask directories with secrets that must not be visible to
                 // the game process.
-                for path in &config::startup().runtime_private_paths {
+                for path in &config.runtime_private_paths {
                     let Ok(path) = path.canonicalize() else {
                         continue;
                     };
