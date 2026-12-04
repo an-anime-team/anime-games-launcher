@@ -121,6 +121,8 @@ impl SimpleAsyncComponent for GameSandboxWindow {
 
                 adw::PreferencesGroup {
                     adw::ActionRow {
+                        set_activatable: true,
+
                         set_title: i18n!("game_sandbox_data_dir_title")
                             .unwrap_or("Data directory"),
 
@@ -129,22 +131,11 @@ impl SimpleAsyncComponent for GameSandboxWindow {
 
                         set_tooltip?: i18n!("game_sandbox_data_dir_description"),
 
-                        add_suffix = &gtk::Button {
-                            set_valign: gtk::Align::Center,
+                        add_suffix = &gtk::Image {
+                            set_icon_name: Some("folder-open-symbolic")
+                        },
 
-                            add_css_class: "flat",
-
-                            adw::ButtonContent {
-                                set_icon_name: "folder-open-symbolic",
-
-                                set_label: i18n!("game_sandbox_data_dir_move_title")
-                                    .unwrap_or("Move"),
-
-                                set_tooltip?: i18n!("game_sandbox_data_dir_move_description")
-                            },
-
-                            connect_clicked => GameSandboxWindowInput::EmitMoveFiles
-                        }
+                        connect_activated => GameSandboxWindowInput::EmitMoveFiles
                     }
                 }
             }

@@ -560,14 +560,6 @@ ru = "Путь к директории, в которой интеграция �
 en = "Not specified"
 ru = "Не указано"
 
-[game_sandbox_data_dir_move_title]
-en = "Move"
-ru = "Переместить"
-
-[game_sandbox_data_dir_move_description]
-en = "Change game data directory path and move files to the new location"
-ru = "Изменить путь к директории с игровыми данными и переместить файлы в новую локацию"
-
 [game_sandbox_move_files_title]
 en = "Move files"
 ru = "Перенос файлов"
