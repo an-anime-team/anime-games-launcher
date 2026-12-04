@@ -277,8 +277,10 @@ fn copy_file(
 /// Move (or copy, if `options.keep_source` is set) contents of the `source`
 /// directory into the `destination` directory.
 ///
-/// Files are processed one by one, and the given callback is called after each
-/// copied chunk to report the current progress.
+/// Files are moved with `rename` when possible, which is instantaneous on the
+/// same filesystem; otherwise they're copied and the source files are deleted.
+/// The given callback is called after each processed file or copied chunk to
+/// report the current progress.
 pub fn move_dir(
     source: &Path,
     destination: &Path,
@@ -326,6 +328,21 @@ pub fn move_dir(
         );
     }
 
+    // If we're moving the directory into an empty destination, then try to
+    // rename the entire directory tree. This is instantaneous when the source
+    // and destination are on the same filesystem.
+    if !options.keep_source
+        && fs::read_dir(&destination)
+            .with_context(|| {
+                format!("failed to read directory {}", destination.display())
+            })?
+            .next()
+            .is_none()
+        && fs::rename(&source, &destination).is_ok()
+    {
+        return Ok(());
+    }
+
     let mut dirs = Vec::new();
     let mut files = Vec::new();
     let mut links = Vec::new();
@@ -364,7 +381,20 @@ pub fn move_dir(
             })?
             .len();
 
-        if should_replace(&source_path, &destination_path, options.conflict)? {
+        let replace = should_replace(
+            &source_path,
+            &destination_path,
+            options.conflict
+        )?;
+
+        // Moving files on the same filesystem can be done with a single rename
+        // call. If it fails (e.g. the source and destination are on different
+        // filesystems), then fall back to copying the file.
+        let renamed = replace
+            && !options.keep_source
+            && fs::rename(&source_path, &destination_path).is_ok();
+
+        if replace && !renamed {
             copy_file(&source_path, &destination_path, |copied| {
                 done_bytes += copied;
 
@@ -374,7 +404,9 @@ pub fn move_dir(
                     total_bytes
                 });
             })?;
-        } else {
+        }
+
+        if renamed || !replace {
             done_bytes += size;
 
             on_progress(MoveProgress {
@@ -385,7 +417,7 @@ pub fn move_dir(
         }
 
         // Only delete source files after they were fully processed.
-        if !options.keep_source {
+        if !options.keep_source && !renamed {
             fs::remove_file(&source_path)
                 .with_context(|| {
                     format!("failed to delete file {}", source_path.display())
@@ -402,7 +434,17 @@ pub fn move_dir(
                 format!("failed to read symlink {}", source_path.display())
             })?;
 
-        if should_replace(&source_path, &destination_path, options.conflict)? {
+        let replace = should_replace(
+            &source_path,
+            &destination_path,
+            options.conflict
+        )?;
+
+        let renamed = replace
+            && !options.keep_source
+            && fs::rename(&source_path, &destination_path).is_ok();
+
+        if replace && !renamed {
             if fs::symlink_metadata(&destination_path).is_ok() {
                 fs::remove_file(&destination_path)
                     .with_context(|| {
@@ -416,7 +458,7 @@ pub fn move_dir(
                 })?;
         }
 
-        if !options.keep_source {
+        if !options.keep_source && !renamed {
             fs::remove_file(&source_path)
                 .with_context(|| {
                     format!("failed to delete symlink {}", source_path.display())
