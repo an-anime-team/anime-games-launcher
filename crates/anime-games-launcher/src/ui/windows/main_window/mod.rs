@@ -575,7 +575,16 @@ impl SimpleAsyncComponent for MainWindow {
                 .launch(())
                 .forward(sender.input_sender(), |msg| match msg {
                     GameSandboxWindowOutput::SandboxChanged { game_name, sandbox }
-                        => MainWindowMsg::SetGameSandbox { game_name, sandbox }
+                        => MainWindowMsg::SetGameSandbox { game_name, sandbox },
+
+                    GameSandboxWindowOutput::ReloadGameInfo
+                        => MainWindowMsg::ReloadSelectedLibraryGameInfo {
+                            launch_info: true,
+                            actions_pipeline: true,
+                            components_layout: true,
+                            tools_layout: true,
+                            settings_layout: true
+                        }
                 }),
 
             game_actions_pipeline_window: GameActionsPipelineWindow::builder()
@@ -634,6 +643,13 @@ impl SimpleAsyncComponent for MainWindow {
 
         // Spawn startup task.
         let task = tasks::spawn(async move {
+            // Check sandboxing engine availability.
+
+            // TODO: support other sandboxing engines in future.
+            if agl_games::sandbox::BWRAP_BINARY.is_none() {
+                tracing::warn!("bubblewrap binary is not available; games will be launched without sandboxing");
+            }
+
             // Create default folders.
 
             tracing::debug!("creating default folders");
@@ -1255,7 +1271,7 @@ impl SimpleAsyncComponent for MainWindow {
     async fn update(
         &mut self,
         message: Self::Input,
-        sender: AsyncComponentSender<Self>
+        _sender: AsyncComponentSender<Self>
     ) {
         match message {
             MainWindowMsg::OpenAboutWindow => {
@@ -1745,14 +1761,6 @@ impl SimpleAsyncComponent for MainWindow {
                 self.library_page.emit(LibraryPageInput::SetGameSandbox {
                     game_name,
                     sandbox
-                });
-
-                sender.input(MainWindowMsg::ReloadSelectedLibraryGameInfo {
-                    launch_info: true,
-                    actions_pipeline: true,
-                    components_layout: true,
-                    tools_layout: true,
-                    settings_layout: true
                 });
             }
 

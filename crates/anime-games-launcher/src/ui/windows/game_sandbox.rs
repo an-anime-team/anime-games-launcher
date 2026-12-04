@@ -50,7 +50,10 @@ pub enum GameSandboxWindowInput {
     EmitMoveFiles,
 
     /// New game data directory was selected.
-    SetDataDir(PathBuf)
+    SetDataDir(PathBuf),
+
+    /// Sandbox window was closed.
+    Closed
 }
 
 #[derive(Debug, Clone)]
@@ -61,7 +64,11 @@ pub enum GameSandboxWindowOutput {
         game_name: String,
 
         sandbox: GameSandboxInfo
-    }
+    },
+
+    /// Game sandbox window was closed and the game integration should be
+    /// reloaded with the new sandbox settings.
+    ReloadGameInfo
 }
 
 #[derive(Debug)]
@@ -170,6 +177,14 @@ impl SimpleAsyncComponent for GameSandboxWindow {
 
         let widgets = view_output!();
 
+        model.window.connect_closed({
+            let sender = sender.clone();
+
+            move |_| {
+                sender.input(GameSandboxWindowInput::Closed);
+            }
+        });
+
         AsyncComponentParts { model, widgets }
     }
 
@@ -245,6 +260,36 @@ impl SimpleAsyncComponent for GameSandboxWindow {
                     game_name: game_name.clone(),
                     sandbox
                 });
+
+                self.window.close();
+            }
+
+            GameSandboxWindowInput::Closed => {
+                let Some(integration) = &self.game_integration else {
+                    return;
+                };
+
+                let Some(sandbox) = &self.sandbox else {
+                    return;
+                };
+
+                if let Err(err) = integration.set_sandbox_info(sandbox) {
+                    tracing::error!(
+                        ?err,
+                        sandbox = ?sandbox,
+                        "failed to set game sandbox info"
+                    );
+
+                    dialogs::error(
+                        i18n!("failed_apply_game_sandbox")
+                            .unwrap_or("Failed to apply game sandbox settings"),
+                        err.to_string()
+                    );
+
+                    return;
+                }
+
+                let _ = sender.output(GameSandboxWindowOutput::ReloadGameInfo);
             }
         }
     }

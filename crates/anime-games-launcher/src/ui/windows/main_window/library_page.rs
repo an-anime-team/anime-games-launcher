@@ -585,33 +585,8 @@ impl SimpleAsyncComponent for LibraryPage {
             }
 
             LibraryPageInput::SetGameSandbox { game_name, sandbox } => {
-                let lang = config::get().await
-                    .language()
-                    .ok();
-
                 if let Some(game_info) = self.games.get_mut(&game_name) {
-                    game_info.package.sandbox = sandbox.clone();
-
-                    if let Err(err) = game_info.integration.set_sandbox_info(&sandbox) {
-                        let title = match &lang {
-                            Some(lang) => game_info.package.manifest.game.title.translate(lang),
-                            None => game_info.package.manifest.game.title.default_translation()
-                        };
-
-                        tracing::error!(
-                            ?err,
-                            url = game_info.package.url,
-                            ?game_name,
-                            sandbox = ?sandbox,
-                            "failed to set game sandbox info"
-                        );
-
-                        dialogs::error(
-                            i18n!("failed_set_game_sandbox_info", { title => title })
-                                .unwrap_or_else(|| format!("Failed to set {title} game sandbox info")),
-                            err.to_string()
-                        );
-                    }
+                    game_info.package.sandbox = sandbox;
                 }
             }
 

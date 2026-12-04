@@ -326,6 +326,10 @@ impl SimpleAsyncComponent for GameLibraryDetails {
                         gtk::Button {
                             add_css_class: "pill",
 
+                            // Hide sandbox settings if the sandboxing engine
+                            // is not available.
+                            set_visible: agl_games::sandbox::BWRAP_BINARY.is_some(),
+
                             adw::ButtonContent {
                                 set_icon_name: "flatpak-symbolic",
 

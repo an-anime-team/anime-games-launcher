@@ -81,6 +81,10 @@ ru = "Не удалось установить информацию о песо�
 en = "Failed to save game sandbox settings"
 ru = "Не удалось сохранить настройки песочницы игры"
 
+[failed_apply_game_sandbox]
+en = "Failed to apply game sandbox settings"
+ru = "Не удалось применить настройки песочницы игры"
+
 [failed_move_game_files]
 en = "Failed to move game files"
 ru = "Не удалось переместить файлы игры"
