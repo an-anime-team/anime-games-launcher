@@ -16,6 +16,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -52,6 +53,9 @@ pub enum GameSandboxWindowInput {
     /// Add new environment variable from the current key and value entries.
     EmitAddEnvironmentVariable,
 
+    /// Remove environment variable with the given name.
+    EmitRemoveEnvironmentVariable(String),
+
     /// Sandbox window was closed.
     Closed
 }
@@ -78,7 +82,7 @@ pub struct GameSandboxWindow {
     move_files_window: AsyncController<SandboxMoveFilesWindow>,
 
     env_group: adw::PreferencesGroup,
-    env_rows: Vec<adw::ActionRow>,
+    env_rows: HashMap<String, adw::ActionRow>,
 
     env_key_row: adw::EntryRow,
     env_value_row: adw::EntryRow,
@@ -100,6 +104,35 @@ impl GameSandboxWindow {
                 .unwrap_or("Not specified")
                 .to_string()
         }
+    }
+
+    /// Create a new action row displaying the given environment variable.
+    fn create_env_row(
+        sender: AsyncComponentSender<Self>,
+        name: String,
+        value: &str
+    ) -> adw::ActionRow {
+        let row = adw::ActionRow::builder()
+            .title(&name)
+            .subtitle(value)
+            .build();
+
+        let remove_button = gtk::Button::from_icon_name("user-trash-symbolic");
+
+        remove_button.add_css_class("flat");
+        remove_button.add_css_class("destructive-action");
+
+        remove_button.set_valign(gtk::Align::Center);
+
+        remove_button.connect_clicked(move |_| {
+            sender.input(GameSandboxWindowInput::EmitRemoveEnvironmentVariable(
+                name.clone()
+            ));
+        });
+
+        row.add_suffix(&remove_button);
+
+        row
     }
 }
 
@@ -200,7 +233,7 @@ impl SimpleAsyncComponent for GameSandboxWindow {
                 }),
 
             env_group: adw::PreferencesGroup::new(),
-            env_rows: Vec::new(),
+            env_rows: HashMap::new(),
 
             env_key_row: adw::EntryRow::new(),
             env_value_row: adw::EntryRow::new(),
@@ -249,7 +282,7 @@ impl SimpleAsyncComponent for GameSandboxWindow {
                 self.env_key_row.set_text("");
                 self.env_value_row.set_text("");
 
-                for row in self.env_rows.drain(..) {
+                for (_, row) in self.env_rows.drain() {
                     self.env_group.remove(&row);
                 }
 
@@ -266,13 +299,14 @@ impl SimpleAsyncComponent for GameSandboxWindow {
                 env.sort_by(|a, b| a.0.cmp(&b.0));
 
                 for (name, value) in env {
-                    let row = adw::ActionRow::builder()
-                        .title(&name)
-                        .subtitle(&value)
-                        .build();
+                    let row = Self::create_env_row(
+                        sender.clone(),
+                        name.clone(),
+                        &value
+                    );
 
                     self.env_group.add(&row);
-                    self.env_rows.push(row);
+                    self.env_rows.insert(name, row);
                 }
             }
 
@@ -350,16 +384,29 @@ impl SimpleAsyncComponent for GameSandboxWindow {
 
                 sandbox.env.insert(key.clone(), value.clone());
 
-                let row = adw::ActionRow::builder()
-                    .title(&key)
-                    .subtitle(&value)
-                    .build();
+                let row = Self::create_env_row(
+                    sender.clone(),
+                    key.clone(),
+                    &value
+                );
 
                 self.env_group.add(&row);
-                self.env_rows.push(row);
+                self.env_rows.insert(key, row);
 
                 self.env_key_row.set_text("");
                 self.env_value_row.set_text("");
+            }
+
+            GameSandboxWindowInput::EmitRemoveEnvironmentVariable(name) => {
+                let Some(sandbox) = &mut self.sandbox else {
+                    return;
+                };
+
+                sandbox.env.remove(&name);
+
+                if let Some(row) = self.env_rows.remove(&name) {
+                    self.env_group.remove(&row);
+                }
             }
 
             GameSandboxWindowInput::Closed => {
