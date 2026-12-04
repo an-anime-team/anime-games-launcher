@@ -75,6 +75,11 @@ use crate::ui::windows::game_settings::{
     GameSettingsWindowInput,
     GameSettingsWindowOutput
 };
+use crate::ui::windows::game_sandbox::{
+    GameSandboxWindow,
+    GameSandboxWindowInput,
+    GameSandboxWindowOutput
+};
 use crate::ui::windows::game_actions_pipeline::{
     GameActionsPipelineWindow,
     GameActionsPipelineWindowInput,
@@ -179,6 +184,11 @@ pub enum MainWindowMsg {
         layout: Box<[GameSettingsGroup]>
     },
 
+    OpenGameSandboxWindow {
+        integration: Arc<GameIntegration>,
+        variant: GameVariant
+    },
+
     LaunchGame {
         game_title: String,
         game_launch_info: GameLaunchInfo
@@ -200,6 +210,7 @@ pub struct MainWindow {
     game_components_window: AsyncController<GameComponentsWindow>,
     game_apply_components_window: AsyncController<GameApplyComponentsWindow>,
     game_settings_window: AsyncController<GameSettingsWindow>,
+    game_sandbox_window: AsyncController<GameSandboxWindow>,
     game_actions_pipeline_window: AsyncController<GameActionsPipelineWindow>,
     game_running_window: AsyncController<GameRunningWindow>,
 
@@ -488,6 +499,9 @@ impl SimpleAsyncComponent for MainWindow {
                     LibraryPageOutput::OpenGameSettingsWindow { integration, variant, layout }
                         => MainWindowMsg::OpenGameSettingsWindow { integration, variant, layout },
 
+                    LibraryPageOutput::OpenGameSandboxWindow { integration, variant }
+                        => MainWindowMsg::OpenGameSandboxWindow { integration, variant },
+
                     LibraryPageOutput::LaunchGame { game_title, game_launch_info }
                         => MainWindowMsg::LaunchGame { game_title, game_launch_info }
                 }),
@@ -546,6 +560,18 @@ impl SimpleAsyncComponent for MainWindow {
                         components_layout,
                         tools_layout,
                         settings_layout
+                    }
+                }),
+
+            game_sandbox_window: GameSandboxWindow::builder()
+                .launch(())
+                .forward(sender.input_sender(), |msg| match msg {
+                    GameSandboxWindowOutput::ReloadGameInfo => MainWindowMsg::ReloadSelectedLibraryGameInfo {
+                        launch_info: true,
+                        actions_pipeline: true,
+                        components_layout: true,
+                        tools_layout: true,
+                        settings_layout: true
                     }
                 }),
 
@@ -1639,12 +1665,22 @@ impl SimpleAsyncComponent for MainWindow {
                 layout
             } => {
                 self.game_settings_window.emit(GameSettingsWindowInput::SetGame {
-                    variant,
                     integration,
+                    variant,
                     layout
                 });
 
                 self.game_settings_window.widget()
+                    .present(Some(&self.window));
+            }
+
+            MainWindowMsg::OpenGameSandboxWindow { integration, variant } => {
+                self.game_sandbox_window.emit(GameSandboxWindowInput::SetGame {
+                    integration,
+                    variant
+                });
+
+                self.game_sandbox_window.widget()
                     .present(Some(&self.window));
             }
 

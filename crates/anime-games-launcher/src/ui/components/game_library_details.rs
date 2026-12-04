@@ -73,6 +73,7 @@ pub enum GameLibraryDetailsInput {
     OpenGameComponentsWindow,
     CallToolButton(usize),
     OpenGameSettingsWindow,
+    OpenGameSandboxWindow,
     LaunchGame
 }
 
@@ -96,6 +97,11 @@ pub enum GameLibraryDetailsOutput {
         integration: Arc<GameIntegration>,
         variant: GameVariant,
         layout: Box<[GameSettingsGroup]>
+    },
+
+    OpenGameSandboxWindow {
+        integration: Arc<GameIntegration>,
+        variant: GameVariant
     },
 
     LaunchGame {
@@ -314,6 +320,19 @@ impl SimpleAsyncComponent for GameLibraryDetails {
                             },
 
                             connect_clicked => GameLibraryDetailsInput::OpenGameSettingsWindow
+                        },
+
+                        gtk::Button {
+                            add_css_class: "pill",
+
+                            adw::ButtonContent {
+                                set_icon_name: "settings-symbolic",
+
+                                set_label: i18n!("sandbox")
+                                    .unwrap_or("Sandbox")
+                            },
+
+                            connect_clicked => GameLibraryDetailsInput::OpenGameSandboxWindow
                         }
                     },
 
@@ -666,6 +685,17 @@ impl SimpleAsyncComponent for GameLibraryDetails {
                         variant: variant.clone(),
                         integration: integration.clone(),
                         layout: layout.clone()
+                    });
+                }
+            }
+
+            GameLibraryDetailsInput::OpenGameSandboxWindow => {
+                if let Some(integration) = &self.game_integration
+                    && let Some(variant) = &self.game_variant
+                {
+                    let _ = sender.output(GameLibraryDetailsOutput::OpenGameSandboxWindow {
+                        variant: variant.clone(),
+                        integration: integration.clone()
                     });
                 }
             }

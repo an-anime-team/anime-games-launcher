@@ -66,6 +66,10 @@ it = "Impostazioni"
 ja = "設定"
 zh = "设置"
 
+[sandbox]
+en = "Sandbox"
+ru = "Песочница"
+
 # ------------------------ Startup tasks ------------------------
 
 [creating_default_folders]
@@ -533,3 +537,21 @@ id = "Copot {component}"
 it = "Disinstalla {component}"
 ja = "{component} のアンインストール"
 zh = "正在卸载 {component}"
+
+# ------------------------ Game sandbox window ------------------------
+
+[game_sandbox_title]
+en = "Game sandbox"
+ru = "Игровая песочница"
+
+[game_sandbox_description]
+en = "Launcher will try to force the game executable to respect these sandbox settings. If sandboxing engine is not available then the game will be run without it."
+ru = "Лаунчер будет стараться заставлять исполняемый файл игры соблюдать настройки песочницы. Если движок песочницы недоступен - игра будет запускаться без него."
+
+[game_sandbox_data_dir_title]
+en = "Data directory"
+ru = "Папка данных игры"
+
+[game_sandbox_data_dir_description]
+en = "Path to directory in which the game integration should be storing the game files. When sandbox engine is available, this directory will become the only writable path."
+ru = "Путь к директории, в которой интеграция игры должна хранить игровые файлы. Если движок песочницы доступен - эта директория будет единственной доступной для записи."

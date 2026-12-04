@@ -126,6 +126,11 @@ pub enum LibraryPageInput {
         layout: Box<[GameSettingsGroup]>
     },
 
+    OpenGameSandboxWindow {
+        integration: Arc<GameIntegration>,
+        variant: GameVariant
+    },
+
     LaunchGame {
         game_title: String,
         game_launch_info: GameLaunchInfo
@@ -152,6 +157,11 @@ pub enum LibraryPageOutput {
         integration: Arc<GameIntegration>,
         variant: GameVariant,
         layout: Box<[GameSettingsGroup]>
+    },
+
+    OpenGameSandboxWindow {
+        integration: Arc<GameIntegration>,
+        variant: GameVariant
     },
 
     LaunchGame {
@@ -257,6 +267,9 @@ impl SimpleAsyncComponent for LibraryPage {
 
                     GameLibraryDetailsOutput::OpenGameSettingsWindow { integration, variant, layout }
                         => LibraryPageInput::OpenGameSettingsWindow { integration, variant, layout },
+
+                    GameLibraryDetailsOutput::OpenGameSandboxWindow { integration, variant }
+                        => LibraryPageInput::OpenGameSandboxWindow { integration, variant },
 
                     GameLibraryDetailsOutput::LaunchGame { game_title, game_launch_info }
                         => LibraryPageInput::LaunchGame { game_title, game_launch_info }
@@ -542,6 +555,16 @@ impl SimpleAsyncComponent for LibraryPage {
                     integration,
                     variant,
                     layout
+                });
+            }
+
+            LibraryPageInput::OpenGameSandboxWindow {
+                integration,
+                variant
+            } => {
+                let _ = sender.output(LibraryPageOutput::OpenGameSandboxWindow {
+                    integration,
+                    variant
                 });
             }
 
