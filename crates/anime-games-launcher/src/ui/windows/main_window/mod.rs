@@ -52,7 +52,7 @@ use agl_runtime::runtime::{Runtime, ModulePaths};
 use agl_games::manifest::{GamesRegistryManifest, GameManifest};
 use agl_games::api::{
     GameVariant, GameIntegration, ActionsPipeline, GameLaunchInfo,
-    GameComponentsGroup, GameSettingsGroup
+    GameComponentsGroup, GameSandboxInfo, GameSettingsGroup
 };
 
 use crate::{consts, config, cache, games, i18n};
@@ -185,8 +185,16 @@ pub enum MainWindowMsg {
     },
 
     OpenGameSandboxWindow {
+        game_name: String,
         integration: Arc<GameIntegration>,
-        variant: GameVariant
+        variant: GameVariant,
+        sandbox: Option<GameSandboxInfo>
+    },
+
+    /// Save new game sandbox settings to the game lock file.
+    SetGameSandbox {
+        game_name: String,
+        sandbox: GameSandboxInfo
     },
 
     LaunchGame {
@@ -499,8 +507,8 @@ impl SimpleAsyncComponent for MainWindow {
                     LibraryPageOutput::OpenGameSettingsWindow { integration, variant, layout }
                         => MainWindowMsg::OpenGameSettingsWindow { integration, variant, layout },
 
-                    LibraryPageOutput::OpenGameSandboxWindow { integration, variant }
-                        => MainWindowMsg::OpenGameSandboxWindow { integration, variant },
+                    LibraryPageOutput::OpenGameSandboxWindow { game_name, integration, variant, sandbox }
+                        => MainWindowMsg::OpenGameSandboxWindow { game_name, integration, variant, sandbox },
 
                     LibraryPageOutput::LaunchGame { game_title, game_launch_info }
                         => MainWindowMsg::LaunchGame { game_title, game_launch_info }
@@ -566,13 +574,8 @@ impl SimpleAsyncComponent for MainWindow {
             game_sandbox_window: GameSandboxWindow::builder()
                 .launch(())
                 .forward(sender.input_sender(), |msg| match msg {
-                    GameSandboxWindowOutput::ReloadGameInfo => MainWindowMsg::ReloadSelectedLibraryGameInfo {
-                        launch_info: true,
-                        actions_pipeline: true,
-                        components_layout: true,
-                        tools_layout: true,
-                        settings_layout: true
-                    }
+                    GameSandboxWindowOutput::SandboxChanged { game_name, sandbox }
+                        => MainWindowMsg::SetGameSandbox { game_name, sandbox }
                 }),
 
             game_actions_pipeline_window: GameActionsPipelineWindow::builder()
@@ -1036,8 +1039,10 @@ impl SimpleAsyncComponent for MainWindow {
                             .unwrap_or_else(|| format!("Updating {title} game package"))
                     )));
 
-                    // Keep package scope from the current package lock.
+                    // Keep package scope and sandbox settings from the current
+                    // package lock.
                     let prev_scope = lock.scope.clone();
+                    let prev_sandbox = lock.sandbox.clone();
 
                     // Try to update game package.
                     match GameLock::download(&lock.url, &storage).await {
@@ -1045,6 +1050,7 @@ impl SimpleAsyncComponent for MainWindow {
                         // new one.
                         Ok(mut new_lock) => {
                             new_lock.scope = prev_scope;
+                            new_lock.sandbox = prev_sandbox;
 
                             tasks::fs::write(
                                 expected_path,
@@ -1247,7 +1253,7 @@ impl SimpleAsyncComponent for MainWindow {
     async fn update(
         &mut self,
         message: Self::Input,
-        _sender: AsyncComponentSender<Self>
+        sender: AsyncComponentSender<Self>
     ) {
         match message {
             MainWindowMsg::OpenAboutWindow => {
@@ -1693,14 +1699,61 @@ impl SimpleAsyncComponent for MainWindow {
                     .present(Some(&self.window));
             }
 
-            MainWindowMsg::OpenGameSandboxWindow { integration, variant } => {
+            MainWindowMsg::OpenGameSandboxWindow {
+                game_name,
+                integration,
+                variant,
+                sandbox
+            } => {
                 self.game_sandbox_window.emit(GameSandboxWindowInput::SetGame {
+                    game_name,
                     integration,
-                    variant
+                    variant,
+                    sandbox
                 });
 
                 self.game_sandbox_window.widget()
                     .present(Some(&self.window));
+            }
+
+            MainWindowMsg::SetGameSandbox { game_name, sandbox } => {
+                let result = async {
+                    let mut lock = GameLock::load(&game_name).await?;
+
+                    lock.sandbox = Some(sandbox.clone());
+
+                    lock.save(&game_name).await
+                }.await;
+
+                if let Err(err) = result {
+                    tracing::error!(
+                        ?err,
+                        ?game_name,
+                        sandbox = ?sandbox,
+                        "failed to save game sandbox settings"
+                    );
+
+                    dialogs::error(
+                        i18n!("failed_save_game_sandbox")
+                            .unwrap_or("Failed to save game sandbox settings"),
+                        err.to_string()
+                    );
+
+                    return;
+                }
+
+                self.library_page.emit(LibraryPageInput::SetGameSandbox {
+                    game_name,
+                    sandbox
+                });
+
+                sender.input(MainWindowMsg::ReloadSelectedLibraryGameInfo {
+                    launch_info: true,
+                    actions_pipeline: true,
+                    components_layout: true,
+                    tools_layout: true,
+                    settings_layout: true
+                });
             }
 
             MainWindowMsg::LaunchGame { game_title, game_launch_info } => {

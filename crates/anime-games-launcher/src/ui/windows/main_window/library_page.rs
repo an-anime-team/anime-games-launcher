@@ -25,7 +25,7 @@ use adw::prelude::*;
 use agl_core::tasks;
 use agl_games::api::{
     ActionsPipeline, GameComponentsGroup, GameEdition, GameIntegration,
-    GameLaunchInfo, GameSettingsGroup, GameVariant
+    GameLaunchInfo, GameSandboxInfo, GameSettingsGroup, GameVariant
 };
 
 use crate::{consts, config, i18n};
@@ -127,8 +127,15 @@ pub enum LibraryPageInput {
     },
 
     OpenGameSandboxWindow {
+        game_name: String,
         integration: Arc<GameIntegration>,
         variant: GameVariant
+    },
+
+    /// Update game sandbox settings cached in the loaded game package.
+    SetGameSandbox {
+        game_name: String,
+        sandbox: GameSandboxInfo
     },
 
     LaunchGame {
@@ -160,8 +167,10 @@ pub enum LibraryPageOutput {
     },
 
     OpenGameSandboxWindow {
+        game_name: String,
         integration: Arc<GameIntegration>,
-        variant: GameVariant
+        variant: GameVariant,
+        sandbox: Option<GameSandboxInfo>
     },
 
     LaunchGame {
@@ -268,8 +277,8 @@ impl SimpleAsyncComponent for LibraryPage {
                     GameLibraryDetailsOutput::OpenGameSettingsWindow { integration, variant, layout }
                         => LibraryPageInput::OpenGameSettingsWindow { integration, variant, layout },
 
-                    GameLibraryDetailsOutput::OpenGameSandboxWindow { integration, variant }
-                        => LibraryPageInput::OpenGameSandboxWindow { integration, variant },
+                    GameLibraryDetailsOutput::OpenGameSandboxWindow { game_name, integration, variant }
+                        => LibraryPageInput::OpenGameSandboxWindow { game_name, integration, variant },
 
                     GameLibraryDetailsOutput::LaunchGame { game_title, game_launch_info }
                         => LibraryPageInput::LaunchGame { game_title, game_launch_info }
@@ -559,13 +568,50 @@ impl SimpleAsyncComponent for LibraryPage {
             }
 
             LibraryPageInput::OpenGameSandboxWindow {
+                game_name,
                 integration,
                 variant
             } => {
+                let sandbox = self.games.get(&game_name)
+                    .and_then(|game_info| game_info.package.sandbox.clone());
+
                 let _ = sender.output(LibraryPageOutput::OpenGameSandboxWindow {
+                    game_name,
                     integration,
-                    variant
+                    variant,
+                    sandbox
                 });
+            }
+
+            LibraryPageInput::SetGameSandbox { game_name, sandbox } => {
+                let lang = config::get().await
+                    .language()
+                    .ok();
+
+                if let Some(game_info) = self.games.get_mut(&game_name) {
+                    game_info.package.sandbox = Some(sandbox.clone());
+
+                    if let Err(err) = game_info.integration.set_sandbox_info(&sandbox) {
+                        let title = match &lang {
+                            Some(lang) => game_info.package.manifest.game.title.translate(lang),
+                            None => game_info.package.manifest.game.title.default_translation()
+                        };
+
+                        tracing::error!(
+                            ?err,
+                            url = game_info.package.url,
+                            ?game_name,
+                            sandbox = ?sandbox,
+                            "failed to set game sandbox info"
+                        );
+
+                        dialogs::error(
+                            i18n!("failed_set_game_sandbox_info", { title => title })
+                                .unwrap_or_else(|| format!("Failed to set {title} game sandbox info")),
+                            err.to_string()
+                        );
+                    }
+                }
             }
 
             LibraryPageInput::LaunchGame { game_title, game_launch_info } => {

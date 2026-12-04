@@ -22,5 +22,6 @@ pub mod game_components;
 pub mod game_apply_components;
 pub mod game_settings;
 pub mod game_sandbox;
+pub mod sandbox_move_files;
 pub mod game_running;
 pub mod about;

@@ -16,35 +16,80 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use relm4::prelude::*;
 use adw::prelude::*;
 
-use agl_games::api::{GameVariant, GameIntegration};
+use agl_games::api::{GameVariant, GameIntegration, GameSandboxInfo};
 
-use crate::{consts, config, i18n};
+use crate::{consts, i18n};
 use crate::ui::dialogs;
+
+use super::sandbox_move_files::{
+    SandboxMoveFilesWindow,
+    SandboxMoveFilesWindowInput,
+    SandboxMoveFilesWindowOutput
+};
 
 #[derive(Debug)]
 pub enum GameSandboxWindowInput {
     SetGame {
-        integration: Arc<GameIntegration>,
-        variant: GameVariant
-    }
-}
+        /// Unique game name. A game package lock filename is expected be used.
+        game_name: String,
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum GameSandboxWindowOutput {
-    ReloadGameInfo
+        integration: Arc<GameIntegration>,
+        variant: GameVariant,
+
+        /// Sandbox settings currently stored in the game lock file.
+        sandbox: Option<GameSandboxInfo>
+    },
+
+    /// Select new game data directory, or move existing files to it.
+    EmitMoveFiles,
+
+    /// New game data directory was selected.
+    SetDataDir(PathBuf)
 }
 
 #[derive(Debug, Clone)]
+pub enum GameSandboxWindowOutput {
+    /// Game sandbox settings were changed.
+    SandboxChanged {
+        /// Unique game name. A game package lock filename is expected be used.
+        game_name: String,
+
+        sandbox: GameSandboxInfo
+    }
+}
+
+#[derive(Debug)]
 pub struct GameSandboxWindow {
     window: adw::PreferencesDialog,
 
+    move_files_window: AsyncController<SandboxMoveFilesWindow>,
+
+    game_name: Option<String>,
     game_integration: Option<Arc<GameIntegration>>,
-    game_variant: Option<GameVariant>
+    game_variant: Option<GameVariant>,
+
+    sandbox: Option<GameSandboxInfo>
+}
+
+impl GameSandboxWindow {
+    /// Text representation of the game data directory shown in the UI.
+    fn data_dir_text(&self) -> String {
+        match self.sandbox.as_ref()
+            .and_then(|sandbox| sandbox.data_dir.as_ref())
+        {
+            Some(data_dir) => data_dir.to_string_lossy().to_string(),
+
+            None => i18n!("game_sandbox_data_dir_missing")
+                .unwrap_or("Not specified")
+                .to_string()
+        }
+    }
 }
 
 #[relm4::component(pub, async)]
@@ -74,8 +119,8 @@ impl SimpleAsyncComponent for GameSandboxWindow {
                         set_title: i18n!("game_sandbox_data_dir_title")
                             .unwrap_or("Data directory"),
 
-                        set_subtitle: i18n!("game_sandbox_data_dir_missing")
-                            .unwrap_or("Not specified"),
+                        #[watch]
+                        set_subtitle: &model.data_dir_text(),
 
                         set_tooltip?: i18n!("game_sandbox_data_dir_description"),
 
@@ -91,7 +136,9 @@ impl SimpleAsyncComponent for GameSandboxWindow {
                                     .unwrap_or("Move"),
 
                                 set_tooltip?: i18n!("game_sandbox_data_dir_move_description")
-                            }
+                            },
+
+                            connect_clicked => GameSandboxWindowInput::EmitMoveFiles
                         }
                     }
                 }
@@ -102,13 +149,25 @@ impl SimpleAsyncComponent for GameSandboxWindow {
     async fn init(
         _init: Self::Init,
         root: Self::Root,
-        _sender: AsyncComponentSender<Self>
+        sender: AsyncComponentSender<Self>
     ) -> AsyncComponentParts<Self> {
         let model = Self {
             window: root.clone(),
 
+            move_files_window: SandboxMoveFilesWindow::builder()
+                .launch(())
+                .forward(sender.input_sender(), |msg| {
+                    match msg {
+                        SandboxMoveFilesWindowOutput::Moved { data_dir }
+                            => GameSandboxWindowInput::SetDataDir(data_dir)
+                    }
+                }),
+
+            game_name: None,
+            game_integration: None,
             game_variant: None,
-            game_integration: None
+
+            sandbox: None
         };
 
         let widgets = view_output!();
@@ -122,9 +181,72 @@ impl SimpleAsyncComponent for GameSandboxWindow {
         sender: AsyncComponentSender<Self>
     ) {
         match msg {
-            GameSandboxWindowInput::SetGame { integration, variant } => {
+            GameSandboxWindowInput::SetGame {
+                game_name,
+                integration,
+                variant,
+                sandbox
+            } => {
+                self.game_name = Some(game_name);
                 self.game_integration = Some(integration);
                 self.game_variant = Some(variant);
+                self.sandbox = sandbox;
+            }
+
+            GameSandboxWindowInput::EmitMoveFiles => {
+                // If the game data directory is set and still exists, then ask
+                // user where to move the existing files. Otherwise there are
+                // no files to move, and we can simply ask user to select a new
+                // data directory.
+                let from = self.sandbox.as_ref()
+                    .and_then(|sandbox| sandbox.data_dir.clone())
+                    .filter(|data_dir| data_dir.is_dir());
+
+                match from {
+                    Some(from) => {
+                        self.move_files_window.emit(
+                            SandboxMoveFilesWindowInput::SetData {
+                                from
+                            }
+                        );
+                    }
+
+                    None => {
+                        let Some(parent) = self.window.root()
+                            .and_downcast::<gtk::Window>()
+                        else {
+                            return;
+                        };
+
+                        let sender = sender.clone();
+
+                        dialogs::select_folder(
+                            &parent,
+                            i18n!("game_sandbox_data_dir_select_title")
+                                .unwrap_or("Select game data directory"),
+                            move |path| {
+                                sender.input(GameSandboxWindowInput::SetDataDir(path));
+                            }
+                        );
+                    }
+                }
+            }
+
+            GameSandboxWindowInput::SetDataDir(data_dir) => {
+                let Some(game_name) = &self.game_name else {
+                    return;
+                };
+
+                let sandbox = GameSandboxInfo {
+                    data_dir: Some(data_dir)
+                };
+
+                self.sandbox = Some(sandbox.clone());
+
+                let _ = sender.output(GameSandboxWindowOutput::SandboxChanged {
+                    game_name: game_name.clone(),
+                    sandbox
+                });
             }
         }
     }

@@ -154,6 +154,42 @@ impl GameLock {
         })
     }
 
+    /// Read a game lock file from the launcher's games directory.
+    pub async fn load(game_name: &str) -> anyhow::Result<Self> {
+        let config = config::get().await;
+
+        let path = config.games_path.join(game_name);
+
+        let lock = tasks::fs::read(&path).await
+            .with_context(|| {
+                format!("failed to read game lock file {}", path.display())
+            })?;
+
+        let lock = serde_json::from_slice::<Json>(&lock)
+            .with_context(|| {
+                format!("failed to decode game lock file {}", path.display())
+            })?;
+
+        Self::from_json(&lock)
+            .with_context(|| {
+                format!("failed to deserialize game lock file {}", path.display())
+            })
+    }
+
+    /// Write a game lock file to the launcher's games directory.
+    pub async fn save(&self, game_name: &str) -> anyhow::Result<()> {
+        let config = config::get().await;
+
+        let path = config.games_path.join(game_name);
+
+        tasks::fs::write(
+            &path,
+            serde_json::to_vec_pretty(&self.to_json())?
+        ).await.with_context(|| {
+            format!("failed to write game lock file {}", path.display())
+        })
+    }
+
     /// Get sanitized game name derived from either game manifest's `name` field
     /// or the manifest's download URL.
     #[inline]

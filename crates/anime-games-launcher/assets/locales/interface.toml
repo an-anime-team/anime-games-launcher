@@ -567,3 +567,59 @@ ru = "Переместить"
 [game_sandbox_data_dir_move_description]
 en = "Change game data directory path and move files to the new location"
 ru = "Изменить путь к директории с игровыми данными и переместить файлы в новую локацию"
+
+[game_sandbox_move_files_title]
+en = "Move files"
+ru = "Перенос файлов"
+
+[game_sandbox_move_files_from_path_title]
+en = "Current location"
+ru = "Откуда"
+
+[game_sandbox_move_files_to_path_title]
+en = "New location"
+ru = "Куда"
+
+[game_sandbox_move_files_to_path_missing]
+en = "Not specified"
+ru = "Не выбрано"
+
+[game_sandbox_move_files_select_folder_title]
+en = "Select destination folder"
+ru = "Выбрать папку назначения"
+
+[game_sandbox_move_files_select_folder_action]
+en = "Choose"
+ru = "Выбрать"
+
+[game_sandbox_data_dir_select_title]
+en = "Select game data directory"
+ru = "Выбрать папку данных игры"
+
+[game_sandbox_move_files_keep_files_title]
+en = "Keep files"
+ru = "Оставить файлы"
+
+[game_sandbox_move_files_keep_files_description]
+en = "Do not delete files from the current location"
+ru = "Не удалять файлы из текущей директории"
+
+[game_sandbox_move_files_on_match_title]
+en = "On file match"
+ru = "При совпадении файлов"
+
+[game_sandbox_move_files_on_match_skip]
+en = "Do nothing"
+ru = "Ничего не делать"
+
+[game_sandbox_move_files_on_match_newer]
+en = "Use newer"
+ru = "Использовать новее"
+
+[game_sandbox_move_files_on_match_replace]
+en = "Replace"
+ru = "Заменить"
+
+[game_sandbox_move_files_progress_title]
+en = "Moving files"
+ru = "Перенос файлов"

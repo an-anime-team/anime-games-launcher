@@ -100,6 +100,7 @@ pub enum GameLibraryDetailsOutput {
     },
 
     OpenGameSandboxWindow {
+        game_name: String,
         integration: Arc<GameIntegration>,
         variant: GameVariant
     },
@@ -690,10 +691,12 @@ impl SimpleAsyncComponent for GameLibraryDetails {
             }
 
             GameLibraryDetailsInput::OpenGameSandboxWindow => {
-                if let Some(integration) = &self.game_integration
+                if let Some(game_name) = &self.game_name
+                    && let Some(integration) = &self.game_integration
                     && let Some(variant) = &self.game_variant
                 {
                     let _ = sender.output(GameLibraryDetailsOutput::OpenGameSandboxWindow {
+                        game_name: game_name.clone(),
                         variant: variant.clone(),
                         integration: integration.clone()
                     });

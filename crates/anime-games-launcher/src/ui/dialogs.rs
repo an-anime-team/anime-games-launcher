@@ -17,6 +17,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 use std::backtrace::Backtrace;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use relm4::prelude::*;
@@ -158,6 +159,35 @@ pub fn present(
         .ok()?
         .take()
         .flatten()
+}
+
+/// Present a native folder selection dialog. The callback will be called with
+/// path to the selected folder, if user picks one.
+pub fn select_folder(
+    parent: &gtk::Window,
+    title: impl Into<gtk::glib::GString>,
+    on_select: impl FnOnce(PathBuf) + 'static
+) {
+    let dialog = gtk::FileDialog::builder()
+        .title(title)
+        .build();
+
+    dialog.select_folder(
+        Some(parent),
+        gtk::gio::Cancellable::NONE,
+        move |result| {
+            match result {
+                Ok(folder) => {
+                    if let Some(path) = folder.path() {
+                        on_select(path);
+                    }
+                }
+
+                // User closed the dialog without selecting anything.
+                Err(err) => tracing::debug!(?err, "folder selection dialog was closed")
+            }
+        }
+    );
 }
 
 /// Display error dialog. It will allow user to look through the given error,

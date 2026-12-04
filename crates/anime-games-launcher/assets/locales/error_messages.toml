@@ -77,6 +77,14 @@ zh = "构建 {title} 的游戏支持模块失败"
 en = "Failed to set {title} game sandbox info"
 ru = "Не удалось установить информацию о песочнице для игры {title}"
 
+[failed_save_game_sandbox]
+en = "Failed to save game sandbox settings"
+ru = "Не удалось сохранить настройки песочницы игры"
+
+[failed_move_game_files]
+en = "Failed to move game files"
+ru = "Не удалось переместить файлы игры"
+
 [failed_kill_game_process]
 en = "Failed to kill running game process"
 ru = "Не удалось убить процесс игры"
