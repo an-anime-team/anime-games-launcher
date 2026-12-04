@@ -126,23 +126,6 @@ impl SimpleAsyncComponent for SandboxMoveFilesWindow {
                     set_title: i18n!("game_sandbox_move_files_title")
                         .unwrap_or("Move files"),
 
-                    #[wrap(Some)]
-                    set_header_suffix = &gtk::Button {
-                        add_css_class: "flat",
-
-                        #[watch]
-                        set_sensitive: model.to_path.is_some(),
-
-                        adw::ButtonContent {
-                            set_icon_name: "folder-open-symbolic",
-
-                            set_label: i18n!("game_sandbox_data_dir_move_title")
-                                .unwrap_or("Move")
-                        },
-
-                        connect_clicked => SandboxMoveFilesWindowInput::StartMove
-                    },
-
                     adw::ActionRow {
                         set_title: i18n!("game_sandbox_move_files_from_path_title")
                             .unwrap_or("Current location"),
@@ -228,6 +211,29 @@ impl SimpleAsyncComponent for SandboxMoveFilesWindow {
                                 ));
                             }
                         }
+                    }
+                },
+
+                add = &adw::PreferencesGroup {
+                    set_halign: gtk::Align::Start,
+
+                    #[watch]
+                    set_visible: !model.is_moving,
+
+                    gtk::Button {
+                        set_css_classes: &["suggested-action", "pill"],
+
+                        #[watch]
+                        set_sensitive: model.to_path.is_some(),
+
+                        adw::ButtonContent {
+                            set_icon_name: "folder-open-symbolic",
+
+                            set_label: i18n!("game_sandbox_data_dir_move_title")
+                                .unwrap_or("Move")
+                        },
+
+                        connect_clicked => SandboxMoveFilesWindowInput::StartMove
                     }
                 },
 
