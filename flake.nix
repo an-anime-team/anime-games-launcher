@@ -31,6 +31,7 @@
 
                 unzip,
                 p7zip,
+                bubblewrap,
 
                 sqliteSupport ? true,
                 protobufSupport ? true,
