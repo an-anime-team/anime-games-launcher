@@ -17,7 +17,6 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 use std::fs;
-use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use anyhow::Context;
@@ -58,9 +57,6 @@ pub fn pretty_seconds(mut seconds: u64) -> String {
 
     format!("{hours}:{minutes}:{seconds}")
 }
-
-/// Copy buffer size.
-const COPY_BUFFER_SIZE: usize = 1024 * 1024;
 
 /// Policy applied to files that already exist in the destination directory.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -231,56 +227,11 @@ fn should_replace(
     }
 }
 
-/// Copy a single file, reporting amount of copied bytes to the given callback.
-fn copy_file(
-    source: &Path,
-    destination: &Path,
-    mut on_copy: impl FnMut(u64)
-) -> anyhow::Result<()> {
-    let mut reader = fs::File::open(source)
-        .with_context(|| format!("failed to open file {}", source.display()))?;
-
-    let mut writer = fs::File::create(destination)
-        .with_context(|| format!("failed to create file {}", destination.display()))?;
-
-    let mut buffer = vec![0; COPY_BUFFER_SIZE];
-
-    loop {
-        let read = reader.read(&mut buffer)
-            .with_context(|| format!("failed to read file {}", source.display()))?;
-
-        if read == 0 {
-            break;
-        }
-
-        writer.write_all(&buffer[..read])
-            .with_context(|| format!("failed to write file {}", destination.display()))?;
-
-        on_copy(read as u64);
-    }
-
-    writer.flush()
-        .with_context(|| format!("failed to write file {}", destination.display()))?;
-
-    // Preserve original file permissions; game data directories may contain
-    // executable files.
-    let permissions = fs::metadata(source)
-        .with_context(|| format!("failed to read file metadata {}", source.display()))?
-        .permissions();
-
-    fs::set_permissions(destination, permissions)
-        .with_context(|| format!("failed to set file permissions {}", destination.display()))?;
-
-    Ok(())
-}
-
 /// Move (or copy, if `options.keep_source` is set) contents of the `source`
 /// directory into the `destination` directory.
 ///
 /// Files are moved with `rename` when possible, which is instantaneous on the
 /// same filesystem; otherwise they're copied and the source files are deleted.
-/// The given callback is called after each processed file or copied chunk to
-/// report the current progress.
 pub fn move_dir(
     source: &Path,
     destination: &Path,
@@ -395,26 +346,23 @@ pub fn move_dir(
             && fs::rename(&source_path, &destination_path).is_ok();
 
         if replace && !renamed {
-            copy_file(&source_path, &destination_path, |copied| {
-                done_bytes += copied;
-
-                on_progress(MoveProgress {
-                    current_file: relative.clone(),
-                    done_bytes,
-                    total_bytes
-                });
-            })?;
+            fs::copy(&source_path, &destination_path)
+                .with_context(|| {
+                    format!(
+                        "failed to copy file {} to {}",
+                        source_path.display(),
+                        destination_path.display()
+                    )
+                })?;
         }
 
-        if renamed || !replace {
-            done_bytes += size;
+        done_bytes += size;
 
-            on_progress(MoveProgress {
-                current_file: relative.clone(),
-                done_bytes,
-                total_bytes
-            });
-        }
+        on_progress(MoveProgress {
+            current_file: relative.clone(),
+            done_bytes,
+            total_bytes
+        });
 
         // Only delete source files after they were fully processed.
         if !options.keep_source && !renamed {
