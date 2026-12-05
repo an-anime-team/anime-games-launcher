@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added games sandboxing system currently powered by external bwrap binary.
+
+### Fixed
+
+- Fixed a bug in `archive.extract` runtime API progress reporting.
+
 ## [v2.2.1] - 21.10.2026
 
 ### Added
