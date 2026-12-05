@@ -1,6 +1,6 @@
 [package]
 name = "anirun"
-version = "0.1.4"
+version = "0.1.5"
 description = "Anime Games Launcher runtime modules CLI"
 authors = ["Nikita Podvirnyi <krypt0nn@dawn.wine>"]
 repository = "https://github.com/an-anime-team/anime-games-launcher"
