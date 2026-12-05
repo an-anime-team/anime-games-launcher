@@ -120,7 +120,7 @@ pub fn extract(
                     if let Some(size) = files.get(&line).copied() {
                         let prev = current.fetch_add(size, Ordering::Relaxed);
 
-                        progress(prev + size, total, prev);
+                        progress(prev + size, total, size);
                     }
                 }
             }

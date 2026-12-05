@@ -35,12 +35,14 @@
         <file preprocess="xml-stripblanks" alias="application-x-addon-symbolic.svg">images/icons/application-x-addon-symbolic.svg</file> <!-- Components button -->
         <file preprocess="xml-stripblanks" alias="system-lock-screen-symbolic.svg">images/icons/system-lock-screen-symbolic.svg</file> <!-- Locked component -->
         <file preprocess="xml-stripblanks" alias="settings-symbolic.svg">images/icons/settings-symbolic.svg</file> <!-- Settings button -->
+        <file preprocess="xml-stripblanks" alias="flatpak-symbolic.svg">images/icons/flatpak-symbolic.svg</file> <!-- Sandbox button -->
         <file preprocess="xml-stripblanks" alias="user-trash-symbolic.svg">images/icons/user-trash-symbolic.svg</file> <!-- Delete button -->
         <file preprocess="xml-stripblanks" alias="document-save-symbolic.svg">images/icons/document-save-symbolic.svg</file> <!-- Execute pipeline button / adding game button -->
         <file preprocess="xml-stripblanks" alias="list-add-symbolic.svg">images/icons/list-add-symbolic.svg</file> <!-- Add game button -->
         <file preprocess="xml-stripblanks" alias="go-previous-symbolic.svg">images/icons/go-previous-symbolic.svg</file> <!-- Close store page button / previous carousel picture button -->
         <file preprocess="xml-stripblanks" alias="go-next-symbolic.svg">images/icons/go-next-symbolic.svg</file> <!-- Next carousel picture button -->
         <file preprocess="xml-stripblanks" alias="open-menu-symbolic.svg">images/icons/open-menu-symbolic.svg</file> <!-- Hamburger menu button -->
+        <file preprocess="xml-stripblanks" alias="folder-open-symbolic.svg">images/icons/folder-open-symbolic.svg</file> <!-- Move sandbox data dir button -->
 
         <!-- Standard adwaita / gtk icons -->
 

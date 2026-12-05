@@ -8,6 +8,7 @@ de = "Fortfahren"
 id = "Lanjut"
 it = "Continua"
 ja = "続行"
+zh = "继续"
 
 [cancel]
 en = "Cancel"
@@ -17,10 +18,13 @@ de = "Abbrechen"
 id = "Batal"
 it = "Annulla"
 ja = "キャンセル"
+zh = "取消"
 
 [stop]
 en = "Stop"
 ru = "Остановить"
+pt = "Parar"
+zh = "停止"
 
 [close]
 en = "Close"
@@ -30,6 +34,7 @@ de = "Schließen"
 id = "Tutup"
 it = "Chiudi"
 ja = "閉じる"
+zh = "关闭"
 
 [backtrace]
 en = "Backtrace"
@@ -39,6 +44,7 @@ de = "Backtrace"
 id = "Backtrace"
 it = "Backtrace"
 ja = "バックトレース"
+zh = "调用栈"
 
 [components]
 en = "Components"
@@ -48,6 +54,7 @@ de = "Komponenten"
 id = "Komponen"
 it = "Componenti"
 ja = "コンポーネント"
+zh = "组件"
 
 [settings]
 en = "Settings"
@@ -57,6 +64,11 @@ de = "Einstellungen"
 id = "Pengaturan"
 it = "Impostazioni"
 ja = "設定"
+zh = "设置"
+
+[sandbox]
+en = "Sandbox"
+ru = "Песочница"
 
 # ------------------------ Startup tasks ------------------------
 
@@ -68,11 +80,13 @@ de = "Erstelle Standardordner"
 id = "Membuat folder-folder bawaan"
 it = "Creazione delle cartelle predefinite"
 ja = "デフォルトのフォルダを作成しています"
+zh = "正在创建默认文件夹"
 
 [fetching_modules_scopes_lists]
 en = "Fetching modules scopes lists"
 ru = "Запрос списков привелегий пакетов"
 pt = "Buscando listas de escopo dos módulos"
+zh = "正在获取模块权限列表"
 
 [fetching_games_registries]
 en = "Fetching games registries"
@@ -81,6 +95,7 @@ pt = "Adquirindo registros do jogo"
 de = "Rufe Spielregister auf"
 id = "Mengunduh registrasi game"
 it = "Recuperando i registri dei giochi"
+zh = "正在获取游戏索引"
 
 [fetching_games_manifests]
 en = "Fetching games manifests"
@@ -89,11 +104,13 @@ pt = "Adquirindo manifestos do jogo"
 de = "Rufe Spielmanifste auf"
 id = "Mengunduh manifest untuk game"
 it = "Recuperando i manifest dei giochi"
+zh = "正在获取游戏清单"
 
 [clearing_cache]
 en = "Clearing cache"
 ru = "Очистка кэша"
 pt = "Limpando cache"
+zh = "正在清理缓存"
 
 [loading_added_games]
 en = "Loading added games"
@@ -102,6 +119,7 @@ pt = "Carregando jogos adicionados"
 de = "Lade hinzugefügte Spiele"
 id = "Memuat game ditambahankan"
 it = "Caricamento dei giochi aggiunti"
+zh = "正在加载已添加的游戏"
 
 [loading_game_package]
 en = "Loading {title} game package"
@@ -111,6 +129,7 @@ de = "Lade das Spielpaket für {title}"
 id = "Memuat paket untuk game {title}"
 it = "Caricando il pacchetto del gioco {title}"
 ja = "{title} ゲームパッケージを読み込んでいます"
+zh = "正在加载 {title} 的游戏包"
 
 [updating_game_package]
 en = "Updating {title} game package"
@@ -120,11 +139,13 @@ de = "Aktualisiere das Spielpaket für {title}"
 id = "Memperbarui paket untuk game {title}"
 it = "Aggiornando il pacchetto del gioco {title}"
 ja = "{title} ゲームパッケージを更新しています"
+zh = "正在更新 {title} 的游戏包"
 
 [collecting_garbage]
 en = "Collecting garbage"
 ru = "Сбор мусора"
 pt = "Coletando lixo"
+zh = "正在清理无用数据"
 
 [adding_store_page_games]
 en = "Adding store page games"
@@ -133,6 +154,7 @@ pt = "Adicionando jogos à página da loja"
 de = "Füge Spiele der Shopseite hinzu"
 id = "Menambahkan halaman toko untuk game"
 it = "Aggiunta dei giochi alla pagina del negozio"
+zh = "正在加载商店游戏"
 
 # ------------------------ Main window ------------------------
 
@@ -144,6 +166,7 @@ de = "Lade"
 id = "Memuat"
 it = "Caricamento"
 ja = "ロード中"
+zh = "加载中"
 
 [about_launcher]
 en = "About"
@@ -153,6 +176,7 @@ de = "Über"
 id = "Tentang"
 it = "Informazioni"
 ja = "このランチャーについて"
+zh = "关于"
 
 [games_store]
 en = "Store"
@@ -162,6 +186,7 @@ de = "Shop"
 id = "Toko"
 it = "Negozio"
 ja = "ストア"
+zh = "商店"
 
 [games_library]
 en = "Library"
@@ -171,6 +196,7 @@ de = "Bibliothek"
 id = "Perpustakaan"
 it = "Libreria"
 ja = "ライブラリ"
+zh = "游戏库"
 
 [games]
 en = "Games"
@@ -179,6 +205,7 @@ pt = "Jogos"
 de = "Spiele"
 id = "Game"
 it = "Giochi"
+zh = "游戏"
 
 [details]
 en = "Details"
@@ -188,6 +215,7 @@ de = "Details"
 id = "Detail"
 it = "Dettagli"
 ja = "詳細"
+zh = "详情"
 
 [loaded_games_number]
 en = "Loaded {number} games"
@@ -197,6 +225,7 @@ de = "{number} Spiele geladen"
 id = "Memuat {number} game"
 it = "Caricati {number} giochi"
 ja = "{number} つのゲームを読み込みました"
+zh = "已加载 {number} 个游戏"
 
 # ------------------------ Game store page ------------------------
 
@@ -208,6 +237,7 @@ de = "Spielintegrationsvereinbarung"
 id = "Perjanjian untuk pemasangan dan integrasi Gim"
 it = "Accordo per l'integrazione del gioco"
 ja = "ゲーム統合の確認"
+zh = "游戏支持协议"
 
 [game_agreement_message]
 en = "<b>{game_title}</b> provides a user agreement. You have to agree with it in order to continue the game integration installation.\n\n{agreement}"
@@ -216,6 +246,7 @@ pt = "<b>{game_title}</b> possui um acordo de usuário. Você deve concordar com
 de = "<b>{game_title}</b> schreibt eine Nutzungsvereinbarung vor. Du musst dieser zustimmen, um fortzufahren.\n\n{agreement}"
 id = "<b>{game_title}</b> memberikan perjanjian pengunaan gim. Anda harus setuju dengan perjanjian tersebut untuk melanjutkan pemasangan inegrasi gim.\n\n{agreement}"
 it = "<b>{game_title}</b> fornisce un accordo utente. Devi accettarlo per continuare l'installazione dell'integrazione del gioco.\n\n{agreement}"
+zh = "<b>{game_title}</b> 提供了用户协议。您必须同意该协议才能继续安装该游戏的支持模块。\n\n{agreement}"
 
 [game_agreement_agree]
 en = "Agree"
@@ -225,6 +256,7 @@ de = "Akzeptieren"
 id = "Setuju"
 it = "Accetta"
 ja = "同意"
+zh = "同意"
 
 [game_agreement_disagree]
 en = "Disagree"
@@ -234,6 +266,7 @@ de = "Ablehnen"
 id = "Tidak Setuju"
 it = "Rifiuta"
 ja = "同意しない"
+zh = "不同意"
 
 [game_add_to_library]
 en = "Add to library"
@@ -243,6 +276,7 @@ de = "Zur Bibliothek hinzufügen"
 id = "Tambahkan ke perpustakaan"
 it = "Aggiungi alla libreria"
 ja = "ライブラリに追加"
+zh = "添加到游戏库"
 
 [game_adding_to_library]
 en = "Adding to library..."
@@ -252,6 +286,7 @@ de = "Füge der Bibliothek hinzu..."
 id = "Menambahkan ke perpustakaan..."
 it = "Aggiunta alla libreria..."
 ja = "ライブラリに追加しています..."
+zh = "正在添加到游戏库…"
 
 [open_game_in_library]
 en = "Open in library"
@@ -261,6 +296,7 @@ de = "In Bibliothek öffnen"
 id = "Buka di perpustakaan"
 it = "Apri nella libreria"
 ja = "ライブラリで開く"
+zh = "在游戏库中打开"
 
 [game_developer]
 en = "Developer: {name}"
@@ -270,6 +306,7 @@ de = "Entwickler: {name}"
 id = "Pengembang: {game}"
 it = "Sviluppatore: {name}"
 ja = "開発元: {name}"
+zh = "开发商：{name}"
 
 [game_publisher]
 en = "Publisher: {name}"
@@ -279,6 +316,7 @@ de = "Publisher: {name}"
 id = "Penerbit: {name}"
 it = "Editore: {name}"
 ja = "パブリッシャー: {name}"
+zh = "发行商：{name}"
 
 [game_package]
 en = "Package"
@@ -288,6 +326,7 @@ de = "Paket"
 id = "Paket"
 it = "Pacchetto"
 ja = "パッケージ"
+zh = "游戏包"
 
 [game_package_maintainers]
 en = "Maintainers"
@@ -297,6 +336,7 @@ de = "Maintainer"
 id = "Pengelola"
 it = "Manutentori"
 ja = "メンテナ"
+zh = "维护者"
 
 [about_game]
 en = "About game"
@@ -306,6 +346,7 @@ de = "Über das Spiel"
 id = "Tentang game"
 it = "Informazioni sul gioco"
 ja = "このゲームについて"
+zh = "关于游戏"
 
 # ------------------------ Game library page ------------------------
 
@@ -317,6 +358,7 @@ de = "Keine Spiele erhältlich"
 id = "Tidak ada game yang tersedia"
 it = "Nessun gioco disponibile"
 ja = "ゲームがありません"
+zh = "暂无可用游戏"
 
 [no_library_games_available]
 en = "No games available"
@@ -326,6 +368,7 @@ de = "Keine Spiele erhältlich"
 id = "Tidak ada game yang tersedia"
 it = "Nessun gioco disponibile"
 ja = "ゲームがありません"
+zh = "游戏库中暂无游戏"
 
 [no_library_game_selected]
 en = "No game selected"
@@ -335,11 +378,13 @@ de = "Kein Spiel ausgewählt"
 id = "Tidak ada game dipilih"
 it = "Nessun gioco selezionato"
 ja = "ゲームが選択されていません"
+zh = "未选择游戏"
 
 [game_outdated_package_loaded_title]
 en = "Outdated game package was loaded"
 ru = "Был загружен устаревший игровой пакет"
 pt = "Um pacote de jogo desatualizado foi carregado"
+zh = "已加载旧版游戏包"
 
 [game_play]
 en = "Play"
@@ -349,6 +394,7 @@ de = "Spielen"
 id = "Mulai"
 it = "Gioca"
 ja = "プレイ"
+zh = "开始游戏"
 
 [game_process_id]
 en = "Game process"
@@ -358,6 +404,7 @@ de = "Spielprozess"
 id = "Proses game"
 it = "Processo di gioco"
 ja = "ゲームプロセス"
+zh = "游戏进程"
 
 [game_running_for]
 en = "Running for"
@@ -367,6 +414,7 @@ de = "Läuft seit"
 id = "Berjalan selama"
 it = "In esecuzione da"
 ja = "稼働時間"
+zh = "运行时长"
 
 [kill_game_process]
 en = "Kill"
@@ -376,6 +424,7 @@ de = "Beenden"
 id = "Matikan"
 it = "Termina"
 ja = "強制終了"
+zh = "结束进程"
 
 # ------------------------ Game components window ------------------------
 
@@ -387,6 +436,7 @@ de = "Spielkomponenten"
 id = "Komponen Gim"
 it = "Componenti del gioco"
 ja = "ゲームコンポーネント"
+zh = "游戏组件"
 
 [game_components_description]
 en = "You can enable or disable different game components. The launcher will suggest applying your changes to the game by installing or uninstalling toggled components. You can also fully uninstall the game using the \"Uninstall all\" button."
@@ -396,6 +446,7 @@ de = "Du kannst verschiedene Spielkomponenten aktivieren oder deaktivieren. Der 
 id = "Anda dapat menyalakan atau mematikan bermacam komponen gim. Peluncur aplikasi akan menyarankan untuk menerapkan perubahan anda kepada gim dengan memasang atau mencopot pemasangan untuk komponen yang dirubah. Anda juga dapat sepenuhnya mencopot gim dengan menggunakan tombol \"Copot semua\""
 it = "Puoi abilitare o disabilitare diversi componenti del gioco. Il launcher proporrà di applicare le modifiche al gioco installando o disinstallando i componenti selezionati. Puoi anche disinstallare completamente il gioco usando il pulsante \"Disinstalla tutto\"."
 ja = "ここでゲームの各種コンポーネントを有効または無効にすることができます。ランチャーは、選択されたコンポーネントをインストールまたはアンインストールすることで、ゲームに変更を適用するかどうかを尋ねます。「全てのコンポーネントを削除する」ボタンを使用してゲームを完全にアンインストールすることもできます。"
+zh = "您可以启用或禁用游戏中的各个组件。启动器会询问是否通过安装或卸载所选组件来应用更改。您也可以使用“全部卸载”按钮彻底卸载游戏。"
 
 [game_components_apply_changes_button_title]
 en = "Apply changes"
@@ -405,6 +456,7 @@ de = "Änderungen anwenden"
 id = "Terapkan perubahan"
 it = "Applica modifiche"
 ja = "変更を適用"
+zh = "应用更改"
 
 [game_components_uninstall_all_button_title]
 en = "Uninstall all"
@@ -414,6 +466,7 @@ de = "Alle deinstallieren"
 id = "Copot semua"
 it = "Disinstalla tutto"
 ja = "全てのコンポーネントを削除する"
+zh = "全部卸载"
 
 [game_components_uninstall_all_button_description]
 en = "Uninstall every available component and hide the game from your games library"
@@ -423,6 +476,7 @@ de = "Deinstalliert alle verfügbaren Komponenten und verberge das Spiel in dein
 id = "Copot semua komponen tersedia dan semunyikan gim dari daftar gim anda"
 it = "Disinstalla tutti i componenti presenti e nascondi il gioco dalla tua libreria"
 ja = "全てのコンポーネントを削除し、ゲームライブラリからゲームを削除します。"
+zh = "卸载所有可用组件，并从游戏库中隐藏该游戏"
 
 [game_components_uninstall_all_approve_dialog_title]
 en = "Uninstall all game components?"
@@ -432,6 +486,7 @@ de = "Alle Spielkomponenten deinstallieren?"
 id = "Copot semua komponen gim?"
 it = "Disinstallare tutti i componenti del gioco?"
 ja = "全てのゲームコンポーネントを削除しますか？"
+zh = "卸载所有游戏组件？"
 
 [game_components_uninstall_all_approve_dialog_message]
 en = "This action will uninstall every game component and delete the game from your library. After agreeing you will not be able to restore the game without reinstalling it from the games store page. Do you want to continue?"
@@ -441,6 +496,7 @@ de = "Diese Aktion wird alle Spielkomponenten deinstallieren und dieses Spiel au
 id = "Aksi ini akan mencopot semua komponen gim dan menghapus gim dari daftar gim anda. Setelah menyetujui anda tidak akan dapat mengembalikan gim tanpa menmasang ulang dari halaman toko gim. Apa anda ingin melanjutkan?"
 it = "Questa azione disinstallerà tutti i componenti del gioco e lo eliminerà dalla tua libreria. Dopo aver accettato, non potrai ripristinare il gioco senza reinstallarlo dalla pagina del negozio. Vuoi continuare?"
 ja = "この操作は全てのコンポーネントを削除し、ライブラリからゲームを削除します。ストアページからゲームを再インストールするまで、ゲームを再度プレイすることはできなくなります。続行しますか？"
+zh = "此操作将卸载所有游戏组件，并将该游戏从游戏库中删除。同意后，除非从商店页面重新安装，否则您将无法恢复该游戏。是否继续？"
 
 [game_components_apply_changes_title]
 en = "Apply components changes"
@@ -450,6 +506,7 @@ de = "Komponentenänderungen anwenden"
 id = "Terapkan perubahan komponen"
 it = "Applica modifiche ai componenti"
 ja = "コンポーネントの変更を適用"
+zh = "正在应用组件更改"
 
 [game_components_uninstall_all_title]
 en = "Uninstall game components"
@@ -459,6 +516,7 @@ de = "Spielkomponenten deinstallieren"
 id = "Copot komponen gim"
 it = "Disinstalla componenti del gioco"
 ja = "ゲームコンポーネントを削除"
+zh = "正在卸载游戏组件"
 
 [game_component_install_title]
 en = "Install {component}"
@@ -468,6 +526,7 @@ de = "{component} installieren"
 id = "Pasang {component}"
 it = "Installa {component}"
 ja = "{component} のインストール"
+zh = "正在安装 {component}"
 
 [game_component_uninstall_title]
 en = "Uninstall {component}"
@@ -477,3 +536,94 @@ de = "{component} deinstallieren"
 id = "Copot {component}"
 it = "Disinstalla {component}"
 ja = "{component} のアンインストール"
+zh = "正在卸载 {component}"
+
+# ------------------------ Game sandbox window ------------------------
+
+[game_sandbox_title]
+en = "Game sandbox"
+ru = "Игровая песочница"
+
+[game_sandbox_description]
+en = "Launcher will try to force the game executable to respect these sandbox settings. If sandboxing engine is not available then the game will be run without it."
+ru = "Лаунчер будет стараться заставлять исполняемый файл игры соблюдать настройки песочницы. Если движок песочницы недоступен - игра будет запускаться без него."
+
+[game_sandbox_data_dir_title]
+en = "Data directory"
+ru = "Папка данных игры"
+
+[game_sandbox_data_dir_description]
+en = "Path to directory in which the game integration should be storing the game files. When sandbox engine is available, this directory will become the only writable path."
+ru = "Путь к директории, в которой интеграция игры должна хранить игровые файлы. Если движок песочницы доступен - эта директория будет единственной доступной для записи."
+
+[game_sandbox_data_dir_missing]
+en = "Not specified"
+ru = "Не указано"
+
+[game_sandbox_move_files_title]
+en = "Move files"
+ru = "Перенос файлов"
+
+[game_sandbox_move_files_from_path_title]
+en = "Current location"
+ru = "Откуда"
+
+[game_sandbox_move_files_to_path_title]
+en = "New location"
+ru = "Куда"
+
+[game_sandbox_move_files_to_path_missing]
+en = "Not specified"
+ru = "Не выбрано"
+
+[game_sandbox_move_files_select_folder_title]
+en = "Select destination folder"
+ru = "Выбрать папку назначения"
+
+[game_sandbox_move_files_select_folder_action]
+en = "Choose"
+ru = "Выбрать"
+
+[game_sandbox_data_dir_select_title]
+en = "Select game data directory"
+ru = "Выбрать папку данных игры"
+
+[game_sandbox_env_title]
+en = "Environment variables"
+ru = "Переменные окружения"
+
+[game_sandbox_env_add]
+en = "Add"
+ru = "Добавить"
+
+[game_sandbox_env_key_title]
+en = "Key"
+ru = "Ключ"
+
+[game_sandbox_env_value_title]
+en = "Value"
+ru = "Значение"
+
+[game_sandbox_move_files_keep_files_title]
+en = "Keep original files"
+ru = "Оставить оригинальные файлы"
+
+[game_sandbox_move_files_keep_files_description]
+en = "Do not delete files from the current location"
+ru = "Не удалять файлы из текущей директории"
+
+[game_sandbox_move_files_on_match_title]
+en = "On file match"
+ru = "При совпадении файлов"
+
+[game_sandbox_move_files_on_match_skip]
+en = "Do nothing"
+ru = "Ничего не делать"
+
+[game_sandbox_move_files_on_match_newer]
+en = "Use newer"
+ru = "Использовать новее"
+
+[game_sandbox_move_files_on_match_replace]
+en = "Replace"
+ru = "Заменить"

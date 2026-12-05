@@ -16,6 +16,9 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
 use anyhow::Context;
 use serde_json::{json, Value as Json};
 
@@ -27,6 +30,7 @@ use agl_packages::storage::Storage;
 use agl_packages::lock::Lock as PackageLock;
 use agl_runtime::module::ModuleScope;
 use agl_games::manifest::GameManifest;
+use agl_games::api::GameSandboxInfo;
 
 use crate::config;
 use crate::cache;
@@ -62,6 +66,25 @@ pub fn get_name(name: Option<&str>, manifest_url: &str) -> String {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GameSandboxLock {
+    /// Path to the game data directory.
+    pub data_dir: PathBuf,
+
+    /// Environment variables applied to the game process when it's launched
+    /// inside the sandbox.
+    pub env: HashMap<String, String>
+}
+
+impl From<GameSandboxLock> for GameSandboxInfo {
+    #[inline]
+    fn from(value: GameSandboxLock) -> Self {
+        Self {
+            data_dir: value.data_dir
+        }
+    }
+}
+
 /// Lock file for a game package.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GameLock {
@@ -74,9 +97,12 @@ pub struct GameLock {
     /// Lock of the game package.
     pub lock: PackageLock,
 
-    /// Optional sandbox scope applied to all the runtime modules used by the
-    /// game integration.
-    pub scope: Option<ModuleScope>
+    /// Optional agl-runtime sandbox scope applied to all the runtime modules
+    /// used by the game integration.
+    pub scope: Option<ModuleScope>,
+
+    /// agl-games sandbox settings applied to the game binary.
+    pub sandbox: GameSandboxLock
 }
 
 impl GameLock {
@@ -87,36 +113,76 @@ impl GameLock {
             "manifest": self.manifest.to_json(),
             "lock": self.lock.to_json(),
             "scope": self.scope.as_ref()
-                .map(ModuleScope::to_json)
+                .map(ModuleScope::to_json),
+            "sandbox": {
+                "data_dir": self.sandbox.data_dir,
+                "env": self.sandbox.env
+            }
         })
     }
 
-    pub fn from_json(value: &Json) -> anyhow::Result<Self> {
+    pub fn from_json(
+        value: &Json,
+        persistent_dir: &Path
+    ) -> anyhow::Result<Self> {
         if value.get("format").and_then(Json::as_u64) != Some(1)
             && value.get("version").and_then(Json::as_u64) != Some(1)
         {
             anyhow::bail!("unsupported game lock file format");
         }
 
+        let url = value.get("url")
+            .and_then(Json::as_str)
+            .map(String::from)
+            .ok_or_else(|| anyhow::anyhow!("missing 'url' field in game lock"))?;
+
+        let manifest = value.get("manifest")
+            .ok_or_else(|| anyhow::anyhow!("missing 'manifest' field in game lock"))
+            .and_then(|game| {
+                GameManifest::from_json(game)
+                    .map_err(|err| anyhow::anyhow!(err))
+            })?;
+
+        let lock = value.get("lock")
+            .ok_or_else(|| anyhow::anyhow!("missing 'lock' field in game lock"))
+            .and_then(|game| {
+                PackageLock::from_json(game)
+                    .ok_or_else(|| anyhow::anyhow!("invalid 'lock' field value in game lock"))
+            })?;
+
+        let sandbox = value.get("sandbox");
+
+        // If the game data directory is not specified, then use the default
+        // one derived from the game name and the persistent files directory.
+        let data_dir = sandbox
+            .and_then(|sandbox| sandbox.get("data_dir"))
+            .and_then(Json::as_str)
+            .filter(|data_dir| !data_dir.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| {
+                persistent_dir.join(get_name(
+                    manifest.game.name.as_deref(),
+                    &url
+                ))
+            });
+
+        let env = sandbox
+            .and_then(|sandbox| sandbox.get("env"))
+            .and_then(Json::as_object)
+            .map(|env| {
+                env.iter()
+                    .filter_map(|(key, value)| {
+                        value.as_str()
+                            .map(|value| (key.clone(), value.to_string()))
+                    })
+                    .collect::<HashMap<_, _>>()
+            })
+            .unwrap_or_default();
+
         Ok(Self {
-            url: value.get("url")
-                .and_then(Json::as_str)
-                .map(String::from)
-                .ok_or_else(|| anyhow::anyhow!("missing 'url' field in game lock"))?,
-
-            manifest: value.get("manifest")
-                .ok_or_else(|| anyhow::anyhow!("missing 'manifest' field in game lock"))
-                .and_then(|game| {
-                    GameManifest::from_json(game)
-                        .map_err(|err| anyhow::anyhow!(err))
-                })?,
-
-            lock: value.get("lock")
-                .ok_or_else(|| anyhow::anyhow!("missing 'lock' field in game lock"))
-                .and_then(|game| {
-                    PackageLock::from_json(game)
-                        .ok_or_else(|| anyhow::anyhow!("invalid 'lock' field value in game lock"))
-                })?,
+            url,
+            manifest,
+            lock,
 
             scope: value.get("scope")
                 .and_then(|scope| {
@@ -125,7 +191,50 @@ impl GameLock {
                     } else {
                         Some(ModuleScope::from_json(scope))
                     }
-                })
+                }),
+
+            sandbox: GameSandboxLock {
+                data_dir,
+                env
+            }
+        })
+    }
+
+    /// Read a game lock file from the launcher's games directory.
+    pub async fn load(game_name: &str) -> anyhow::Result<Self> {
+        let config = config::get().await;
+
+        let path = config.games_path.join(game_name);
+
+        let bytes = tasks::fs::read(&path).await
+            .with_context(|| {
+                format!("failed to read game lock file {}", path.display())
+            })?;
+
+        let value = serde_json::from_slice::<Json>(&bytes)
+            .with_context(|| {
+                format!("failed to decode game lock file {}", path.display())
+            })?;
+
+        let lock = Self::from_json(&value, &config.packages_persistent_path)
+            .with_context(|| {
+                format!("failed to deserialize game lock file {}", path.display())
+            })?;
+
+        Ok(lock)
+    }
+
+    /// Write a game lock file to the launcher's games directory.
+    pub async fn save(&self, game_name: &str) -> anyhow::Result<()> {
+        let config = config::get().await;
+
+        let path = config.games_path.join(game_name);
+
+        tasks::fs::write(
+            &path,
+            serde_json::to_vec_pretty(&self.to_json())?
+        ).await.with_context(|| {
+            format!("failed to write game lock file {}", path.display())
         })
     }
 
@@ -194,11 +303,20 @@ impl GameLock {
             }
         };
 
+        let data_dir = config.packages_persistent_path.join(get_name(
+            manifest.game.name.as_deref(),
+            &manifest_url
+        ));
+
         Ok(Self {
             url: manifest_url,
             manifest,
             lock,
-            scope: None
+            scope: None,
+            sandbox: GameSandboxLock {
+                data_dir,
+                env: HashMap::new()
+            }
         })
     }
 }

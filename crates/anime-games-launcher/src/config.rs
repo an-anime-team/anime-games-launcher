@@ -248,14 +248,15 @@ impl Default for Config {
                     PathBuf::from("/boot")
                 ];
 
-                // SSH private and public keys.
                 if let Some(path) = HOME_DIR.as_ref() {
+                    // SSH private and public keys.
                     paths.push(path.join(".ssh"));
-                }
 
-                // GnuPG private and public keys.
-                if let Some(path) = HOME_DIR.as_ref() {
+                    // GnuPG private and public keys.
                     paths.push(path.join(".gnupg"));
+
+                    // Desktop passwords.
+                    paths.push(path.join(".local/share/keyrings"));
                 }
 
                 paths

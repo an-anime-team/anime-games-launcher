@@ -31,6 +31,7 @@
 
                 unzip,
                 p7zip,
+                bubblewrap,
 
                 sqliteSupport ? true,
                 protobufSupport ? true,
@@ -107,7 +108,7 @@
 
                     preFixup = ''
                         gappsWrapperArgs+=(
-                            --prefix PATH : "${lib.makeBinPath [ unzip p7zip ]}"
+                            --prefix PATH : "${lib.makeBinPath [ unzip p7zip bubblewrap ]}"
                         )
                     '';
                 };
@@ -225,14 +226,14 @@
                             libnotify
                             dbus
 
+                            python3
                             unzip
                             p7zip
+                            bubblewrap
 
                             # adwaita-1-demo
                             libadwaita.devdoc
                             icon-library
-
-                            python3
                         ];
 
                         buildInputs = with pkgs; [

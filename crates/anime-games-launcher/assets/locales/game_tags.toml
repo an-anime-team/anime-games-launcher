@@ -4,11 +4,13 @@
 en = "Free to play"
 ru = "Бесплатная"
 pt = "Gratuito para jogar"
+zh = "免费游玩"
 
 [game_tag_free_to_play_description]
 en = "This game is free to play"
 ru = "Это бесплатная игра"
 pt = "Este jogo é gratuito para jogar"
+zh = "本游戏可免费游玩"
 
 # Cooperative
 
@@ -19,6 +21,7 @@ pt = "Cooperativo"
 de = "Kooperativ"
 id = "Kooperasi"
 it = "Cooperativo"
+zh = "多人合作"
 
 [game_tag_cooperative_description]
 en = "This game has built-in multiplayer (cooperative) elements"
@@ -27,6 +30,7 @@ pt = "O jogo possui elementos de multiplayer cooperativo"
 de = "Das Spiel beinhaltet integrierte Mehrspieler-Koop-Elemente"
 id = "Game memiliki elemen multiplayer (kerjasama)"
 it = "Il gioco include elementi multigiocatore cooperativi integrati"
+zh = "本游戏内置多人（合作）玩法"
 
 # Social features
 
@@ -37,6 +41,7 @@ pt = "Social"
 de = "Sozial"
 id = "Sosial"
 it = "Sociale"
+zh = "社交功能"
 
 [game_tag_social_features_description]
 en = "This game has social features such as in-game text, voice or video chat"
@@ -45,6 +50,7 @@ pt = "O jogo possui funções sociais - conversas online, VoIP, espaços compart
 de = "Das Spiel bietet soziale Funktionen wie Text- oder Sprachchat, gemeinsame Räume, usw."
 id = "Game memiliki fitur sosial - online chat, VoIP, shared spaces, etc"
 it = "Il gioco include funzioni sociali, come chat online, VoIP, spazi condivisi, ecc."
+zh = "本游戏支持社交功能，例如游戏内文字、语音或视频聊天"
 
 # Controller support
 
@@ -55,6 +61,7 @@ pt = "Controle"
 de = "Controller"
 id = "Kontroller"
 it = "Controller"
+zh = "手柄支持"
 
 [game_tag_controller_support_description]
 en = "This game has controller support"
@@ -63,6 +70,7 @@ pt = "O jogo possui suporte nativo à controles"
 de = "Das Spiel unterstützt Controller"
 id = "Game memiliki dukungan untuk kontroller"
 it = "Il gioco supporta i controller"
+zh = "本游戏支持手柄"
 
 # Gambling
 
@@ -73,6 +81,7 @@ pt = "Apostas"
 de = "Glücksspiel"
 id = "Perjudian"
 it = "Gioco d'azzardo"
+zh = "赌博"
 
 [game_tag_gambling_description]
 en = "This game has scenes of gambling or has game mechanics related to gambling"
@@ -81,6 +90,7 @@ pt = "Jogo contém cenas de apostas ou possui mecânicas relacionadas à apostas
 de = "Dieses Spiel beinhaltet Szenen mit Glücksspielen oder hat Glücksspielähnliche Spielmechaniken"
 id = "Game memuat konten yang memperagakan perjudian atau memiliki mekanisme yang berhubungan dengan perjudian"
 it = "Il gioco contiene scene di gioco d'azzardo o meccaniche legate al gioco d'azzardo"
+zh = "本游戏包含赌博场景或与赌博相关的玩法"
 
 # In-game purchases
 
@@ -91,6 +101,7 @@ pt = "Transações"
 de = "Zahlungen"
 id = "Transaksi"
 it = "Pagamenti"
+zh = "游戏内购"
 
 [game_tag_in_game_purchases_description]
 en = "This game accepts real money to purchase in-game content"
@@ -99,6 +110,7 @@ pt = "O jogo pode aceitar dinheiro real por conteúdo no jogo"
 de = "Das Spiel akzeptiert echtes Geld für Spielinhalte"
 id = "Game menerima pembayaran menggunakan mata uang asli untuk membeli konten di dalam game"
 it = "Il gioco può richiedere denaro reale per contenuti di gioco"
+zh = "本游戏支持使用真实货币购买游戏内内容"
 
 # Graphic violence
 
@@ -109,6 +121,7 @@ pt = "Violência Gráfica"
 de = "Grafische Gewalt"
 id = "Kekerasan"
 it = "Violenza grafica"
+zh = "血腥暴力"
 
 [game_tag_graphic_violence_description]
 en = "This game contains graphic violence"
@@ -117,6 +130,7 @@ pt = "Jogo possui violência representada graficalmente"
 de = "Das Spiel beinhaltet Szenen von grafischer Gewalt"
 id = "Game memuat konten yang menampilkan kekerasan"
 it = "Il gioco contiene scene di violenza grafica"
+zh = "本游戏包含血腥暴力内容"
 
 # Adult content
 
@@ -124,8 +138,10 @@ it = "Il gioco contiene scene di violenza grafica"
 en = "Adult content"
 ru = "Контент для взрослых"
 pt = "Conteúdo Adulto"
+zh = "成人内容"
 
 [game_tag_adult_content_description]
 en = "This game contains adult content"
 ru = "Эта игра содержит контент для взрослых"
 pt = "Este jogo possui conteúdo adulto"
+zh = "本游戏包含成人内容"

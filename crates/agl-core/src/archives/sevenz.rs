@@ -50,6 +50,7 @@ pub fn get_entries(
 
     let output = Command::new(binary)
         .arg("l")
+        .arg("-slt")
         .arg(path.as_ref())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -57,52 +58,43 @@ pub fn get_entries(
 
     let output = String::from_utf8_lossy(&output.stdout);
 
-    let output = output
-        .split("-------------------")
-        .skip(1)
-        .collect::<Vec<_>>();
+    let mut entries = Vec::new();
+    let mut started = false;
 
-    let mut output = output[..output.len() - 1].join("-------------------");
+    let mut path = None;
+    let mut size = 0;
 
-    // In some cases 7z can report two ending sequences instead of one:
-    //
-    // ```
-    // ------------------- ----- ------------ ------------  ------------------------
-    // 2023-09-15 10:20:44        66677218871  65387995385  13810 files, 81 folders
-    //
-    // ------------------- ----- ------------ ------------  ------------------------
-    // 2023-09-15 10:20:44        66677218871  65387995385  13810 files, 81 folders
-    // ```
-    //
-    // This should filter this case.
-    if let Some((files_list, _)) = output.split_once("\n-------------------") {
-        output = files_list.to_string();
-    }
+    for line in output.lines() {
+        if line.starts_with("----------") {
+            started = true;
 
-    let entries = output
-        .split('\n')
-        .filter(|line| !line.starts_with('-') && !line.starts_with(" -"))
-        .map(|line| {
-            line.split("  ").filter_map(|word| {
-                let word = word.trim();
+            continue;
+        }
 
-                if word.is_empty() { None } else { Some(word) }
-            })
-        })
-        .flat_map(|mut words| {
-            let size = words.nth(1).map(|size| size.parse());
-            let path = words.last().map(PathBuf::from);
+        if !started {
+            continue;
+        }
 
-            if let (Some(path), Some(Ok(size))) = (path, size) {
-                Some(ArchiveEntry {
+        if let Some(value) = line.strip_prefix("Path = ") {
+            if let Some(path) = path.replace(PathBuf::from(value)) {
+                entries.push(ArchiveEntry {
                     path,
                     size
-                })
-            } else {
-                None
+                });
             }
-        })
-        .collect();
+
+            size = 0;
+        } else if let Some(value) = line.strip_prefix("Size = ") {
+            size = value.parse().unwrap_or(0);
+        }
+    }
+
+    if let Some(path) = path {
+        entries.push(ArchiveEntry {
+            path,
+            size
+        });
+    }
 
     Ok(entries)
 }
@@ -155,7 +147,7 @@ pub fn extract(
                         if let Some(size) = files.get(file).copied() {
                             let prev = current.fetch_add(size, Ordering::Relaxed);
 
-                            progress(prev + size, total, prev);
+                            progress(prev + size, total, size);
                         }
                     }
                 }

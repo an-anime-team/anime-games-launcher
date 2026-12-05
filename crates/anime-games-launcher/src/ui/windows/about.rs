@@ -99,16 +99,13 @@ impl SimpleAsyncComponent for AboutWindow {
                 <p>Added</p>
 
                 <ul>
-                    <li>Added "Stop" button to stop currently running actions pipeline. Spawned processes are not killed automatically.</li>
-                    <li>Added different blake2s and blake2b hash variants support to hashes API.</li>
-                    <li>Added multiple crc16/crc32/crc64 hashes variants to hashes API.</li>
-                    <li>Added "urlencoding" to "str.encode" and "str.decode" APIs.</li>
+                    <li>Added games sandboxing system currently powered by external bwrap binary.</li>
                 </ul>
 
                 <p>Changed</p>
 
                 <ul>
-                    <li>Breaking: reworked hashes API. Instead of big endian all hashes are now using little endian encoding. Affected algorithms: all xxh and crc variants, 64 bit siphash variants and seahash.</li>
+                    <li>Fixed a bug in "archive.extract" runtime API progress reporting.</li>
                 </ul>
             "#
         }

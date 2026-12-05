@@ -73,6 +73,7 @@ pub enum GameLibraryDetailsInput {
     OpenGameComponentsWindow,
     CallToolButton(usize),
     OpenGameSettingsWindow,
+    OpenGameSandboxWindow,
     LaunchGame
 }
 
@@ -98,7 +99,14 @@ pub enum GameLibraryDetailsOutput {
         layout: Box<[GameSettingsGroup]>
     },
 
+    OpenGameSandboxWindow {
+        game_name: String,
+        integration: Arc<GameIntegration>,
+        variant: GameVariant
+    },
+
     LaunchGame {
+        game_name: String,
         game_title: String,
         game_launch_info: GameLaunchInfo
     }
@@ -314,6 +322,22 @@ impl SimpleAsyncComponent for GameLibraryDetails {
                             },
 
                             connect_clicked => GameLibraryDetailsInput::OpenGameSettingsWindow
+                        },
+
+                        gtk::Button {
+                            add_css_class: "pill",
+
+                            // TODO: support other sandboxing engines in future.
+                            set_visible: agl_games::sandbox::BWRAP_BINARY.is_some(),
+
+                            adw::ButtonContent {
+                                set_icon_name: "flatpak-symbolic",
+
+                                set_label: i18n!("sandbox")
+                                    .unwrap_or("Sandbox")
+                            },
+
+                            connect_clicked => GameLibraryDetailsInput::OpenGameSandboxWindow
                         }
                     },
 
@@ -670,11 +694,26 @@ impl SimpleAsyncComponent for GameLibraryDetails {
                 }
             }
 
+            GameLibraryDetailsInput::OpenGameSandboxWindow => {
+                if let Some(game_name) = &self.game_name
+                    && let Some(integration) = &self.game_integration
+                    && let Some(variant) = &self.game_variant
+                {
+                    let _ = sender.output(GameLibraryDetailsOutput::OpenGameSandboxWindow {
+                        game_name: game_name.clone(),
+                        variant: variant.clone(),
+                        integration: integration.clone()
+                    });
+                }
+            }
+
             GameLibraryDetailsInput::LaunchGame => {
-                if let Some(game_title) = &self.game_title
+                if let Some(game_name) = &self.game_name
+                    && let Some(game_title) = &self.game_title
                     && let Some(info) = &self.game_launch_info
                 {
                     let _ = sender.output(GameLibraryDetailsOutput::LaunchGame {
+                        game_name: game_name.clone(),
                         game_title: game_title.clone(),
                         game_launch_info: info.clone()
                     });
