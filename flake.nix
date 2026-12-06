@@ -32,6 +32,9 @@
                 unzip,
                 p7zip,
                 bubblewrap,
+                aws-lc,
+                sqlite,
+                zstd,
 
                 sqliteSupport ? true,
                 protobufSupport ? true,
@@ -96,7 +99,9 @@
                     buildInputs = [
                         libadwaita
                         gdk-pixbuf
-                    ];
+                        aws-lc
+                        zstd
+                    ] ++ lib.optionals (sqliteSupport || secretsSupport) [ sqlite ];
 
                     postInstall = ''
                         install -Dm644 crates/anime-games-launcher/assets/anime-games-launcher.desktop \
@@ -126,6 +131,9 @@
                 wayland,
                 unzip,
                 p7zip,
+                aws-lc,
+                sqlite,
+                zstd,
 
                 sqliteSupport ? true,
                 protobufSupport ? true,
@@ -183,7 +191,9 @@
                         makeWrapper
                     ];
 
-                    buildInputs = lib.optionals portalSupport [ wayland ];
+                    buildInputs = [ aws-lc zstd ]
+                        ++ lib.optionals (sqliteSupport || secretsSupport) [ sqlite ]
+                        ++ lib.optionals portalSupport [ wayland ];
 
                     preFixup = ''
                         wrapProgram $out/bin/anirun \
