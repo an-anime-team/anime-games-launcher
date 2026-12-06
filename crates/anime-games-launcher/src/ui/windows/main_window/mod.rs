@@ -54,7 +54,7 @@ use agl_games::api::{
     GameVariant, GameIntegration, ActionsPipeline, GameLaunchInfo,
     GameComponentsGroup, GameSettingsGroup
 };
-use agl_games::sandbox::SandboxMountOption;
+use agl_games::sandbox::{SandboxOptions, SandboxMountOption};
 
 use crate::{consts, config, cache, games, i18n};
 use crate::games::{GameLock, GameSandboxLock};
@@ -1894,13 +1894,13 @@ impl SimpleAsyncComponent for MainWindow {
                         && !path.starts_with("/dev")
                         && !path.starts_with("/proc")
                     {
-                        mounts.push(agl_games::sandbox::SandboxMountOption::Tmpfs {
+                        mounts.push(SandboxMountOption::Tmpfs {
                             sandbox_path: path
                         });
                     }
                 }
 
-                let sandbox_options = agl_games::sandbox::SandboxOptions {
+                let sandbox_options = SandboxOptions {
                     mounts,
                     env: sandbox.env
                 };

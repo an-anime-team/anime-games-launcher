@@ -88,7 +88,7 @@ pub fn wrap<'a>(
     // to the devices games usually need.
     sb_command.args(["--dev", "/dev"]);
 
-    for path in ["/dev/dri", "/dev/input", "/dev/snd"] {
+    for path in ["/dev/dri", "/dev/input", "/dev/snd", "/dev/ntsync"] {
         sb_command.args(["--dev-bind-try", path, path]);
     }
 
