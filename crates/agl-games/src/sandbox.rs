@@ -88,7 +88,25 @@ pub fn wrap<'a>(
     // to the devices games usually need.
     sb_command.args(["--dev", "/dev"]);
 
-    for path in ["/dev/dri", "/dev/input", "/dev/snd", "/dev/ntsync"] {
+    for path in [
+        "/dev/dri",
+        "/dev/input",
+        "/dev/snd",
+        "/dev/random",
+        "/dev/urandom",
+        "/dev/ntsync",
+
+        // Proprietary NVIDIA driver character devices.
+        "/dev/nvidiactl",
+        "/dev/nvidia-uvm",
+        "/dev/nvidia-uvm-tools",
+        "/dev/nvidia-modeset",
+        "/dev/nvidia-caps",
+        "/dev/nvidia0", "/dev/nvidia1", "/dev/nvidia2",
+        "/dev/nvidia3", "/dev/nvidia4", "/dev/nvidia5",
+        "/dev/nvidia6", "/dev/nvidia7", "/dev/nvidia8",
+        "/dev/nvidia9"
+    ] {
         sb_command.args(["--dev-bind-try", path, path]);
     }
 
