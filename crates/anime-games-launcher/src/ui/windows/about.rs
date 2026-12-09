@@ -99,13 +99,17 @@ impl SimpleAsyncComponent for AboutWindow {
                 <p>Added</p>
 
                 <ul>
-                    <li>Added games sandboxing system currently powered by external bwrap binary.</li>
+                    <li>Allow users to alias host environment variables inside of game sandbox using "$VAR_NAME" syntax (e.g., "HOME=$HOME").</li>
                 </ul>
 
-                <p>Changed</p>
+                <p>Fixed</p>
 
                 <ul>
-                    <li>Fixed a bug in "archive.extract" runtime API progress reporting.</li>
+                    <li>Mount "/dev/ntsync", "/dev/nvidia0" and other proprietary nvidia driver devices in bwrap sandbox.</li>
+                    <li>Do not create empty files in agl-runtime's Downloader struct before making HTTP request.</li>
+                    <li>Do not lazy load broken zero bytes images in launcher UI.</li>
+                    <li>Add missing "--unshare-X" flags for bwrap sandbox.</li>
+                    <li>Preserve game's CWD inside of bwrap sandbox.</li>
                 </ul>
             "#
         }

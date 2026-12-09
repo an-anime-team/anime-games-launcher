@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v2.3.1] - 09.12.2026
+
 ### Added
 
 - Allow users to alias host environment variables inside of game sandbox using
@@ -420,7 +422,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <br>
 
-[unreleased]: https://github.com/an-anime-team/anime-games-launcher/compare/v2.3.0...next
+[unreleased]: https://github.com/an-anime-team/anime-games-launcher/compare/v2.3.1...next
+[v2.3.1]: https://github.com/an-anime-team/anime-games-launcher/compare/v2.3.0...v2.3.1
 [v2.3.0]: https://github.com/an-anime-team/anime-games-launcher/compare/v2.2.1...v2.3.0
 [v2.2.1]: https://github.com/an-anime-team/anime-games-launcher/compare/v2.2.0...v2.2.1
 [v2.2.0]: https://github.com/an-anime-team/anime-games-launcher/compare/v2.1.1...v2.2.0
