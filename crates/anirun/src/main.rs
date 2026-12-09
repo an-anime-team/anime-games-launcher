@@ -51,7 +51,7 @@ pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[cfg(feature = "mimalloc")]
 #[global_allocator]
-static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+static GLOBAL: rustfs_mimalloc::MiMalloc = rustfs_mimalloc::MiMalloc;
 
 #[derive(Debug, Clone, PartialEq, Eq, Parser)]
 #[command(author = "Nikita Podvirnyi <krypt0nn@dawn.wine>")]
