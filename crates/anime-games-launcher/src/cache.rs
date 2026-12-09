@@ -33,8 +33,11 @@ pub fn get_path(key: impl AsRef<[u8]>) -> PathBuf {
 
 /// Check if a file with provided path is expired.
 ///
-/// Return `Ok(true)` if the file doesn't exist or file system doesn't support
-/// modification and creation timestamps.
+/// Return `Ok(true)` if the file doesn't exist, is empty, or file system
+/// doesn't support modification and creation timestamps.
+///
+/// Empty files are always considered expired: a failed download may leave
+/// one behind, and such a file must never be served as a valid cache entry.
 pub async fn is_expired(path: &Path, ttl: Duration) -> anyhow::Result<bool> {
     if !path.exists() {
         return Ok(true);
@@ -42,6 +45,10 @@ pub async fn is_expired(path: &Path, ttl: Duration) -> anyhow::Result<bool> {
 
     let metadata = agl_core::tasks::fs::metadata(path).await
         .context("failed to read cached file metadata")?;
+
+    if metadata.len() == 0 {
+        return Ok(true);
+    }
 
     match metadata.modified().or_else(|_| metadata.created()) {
         Ok(timestamp) => Ok(timestamp.elapsed()? > ttl),
