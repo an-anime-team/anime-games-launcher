@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Mount `/dev/ntsync`, `/dev/nvidia0` and other proprietary nvidia driver
+  devices
+- Do not create empty files in `agl-runtime`'s `Downloader` struct before making
+  HTTP request
+- Do not lazy load broken zero bytes images in launcher UI
+
 ## [v2.3.0] - 05.12.2026
 
 ### Added
