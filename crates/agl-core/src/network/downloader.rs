@@ -165,24 +165,16 @@ impl Downloader {
             let aborted = aborted.clone();
 
             crate::tasks::spawn(async move {
-                // Open output file.
-                let output_file = File::options()
-                    .read(true)
-                    .write(true)
-                    .create(true)
-                    .truncate(!options.continue_download)
-                    .open(output_file)
-                    .await?;
-
-                // Store its length as downloaded bytes length.
-                let downloaded = output_file.metadata().await?.len();
-
-                current.store(downloaded, Ordering::Release);
-
-                // Add an inner buffer to the output file to optimize disk writes.
-                let mut output_file = BufWriter::new(output_file);
-
-                output_file.seek(SeekFrom::Start(downloaded)).await?;
+                // Read the length of the already downloaded part, if the
+                // downloader is allowed to continue it.
+                let downloaded = if options.continue_download {
+                    match crate::tasks::fs::metadata(&output_file).await {
+                        Ok(metadata) => metadata.len(),
+                        Err(_) => 0
+                    }
+                } else {
+                    0
+                };
 
                 // Prepare HTTP request.
                 let request = client
@@ -201,6 +193,27 @@ impl Downloader {
 
                     return Ok(downloaded);
                 }
+
+                // Fail on HTTP errors before the output file is opened, so
+                // an error page isn't saved as the file content and the
+                // existing file stays intact.
+                response.error_for_status_ref()?;
+
+                // Open output file.
+                let output_file = File::options()
+                    .read(true)
+                    .write(true)
+                    .create(true)
+                    .truncate(!options.continue_download)
+                    .open(output_file)
+                    .await?;
+
+                current.store(downloaded, Ordering::Release);
+
+                // Add an inner buffer to the output file to optimize disk writes.
+                let mut output_file = BufWriter::new(output_file);
+
+                output_file.seek(SeekFrom::Start(downloaded)).await?;
 
                 // Try to read the `Content-Length` HTTP header and if successful,
                 // store its value as the partial length of downloadable content.

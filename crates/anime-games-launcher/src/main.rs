@@ -59,7 +59,7 @@ macro_rules! i18n {
 
 #[cfg(feature = "mimalloc")]
 #[global_allocator]
-static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+static GLOBAL: rustfs_mimalloc::MiMalloc = rustfs_mimalloc::MiMalloc;
 
 fn main() -> anyhow::Result<()> {
     // Setup custom panic handler.

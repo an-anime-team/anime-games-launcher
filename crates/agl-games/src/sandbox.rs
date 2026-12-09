@@ -80,6 +80,25 @@ pub fn wrap<'a>(
     // Build bwrap command.
     let mut sb_command = Command::new(bwrap);
 
+    // Isolate the process ID namespace, so the game can only see and signal
+    // its own processes. bwrap runs a trivial PID 1 process which reaps the
+    // sandbox's orphans.
+    sb_command.arg("--unshare-pid");
+
+    // Isolate System V IPC objects and POSIX message queues from the host.
+    sb_command.arg("--unshare-ipc");
+
+    // Isolate the UTS namespace, so the game can't change the hostname seen
+    // by the rest of the system.
+    sb_command.arg("--unshare-uts");
+
+    // Detach from the controlling terminal, so the game can't inject input
+    // into the terminal the launcher was started from (TIOCSTI).
+    sb_command.arg("--new-session");
+
+    // Terminate bubblewrap (game) process when launcher closes.
+    sb_command.arg("--die-with-parent");
+
     // Make the whole host filesystem available, but read-only. bwrap 0.12+
     // makes this bind recursive, so nested mounts are read-only as well.
     sb_command.args(["--ro-bind", "/", "/"]);
@@ -88,7 +107,25 @@ pub fn wrap<'a>(
     // to the devices games usually need.
     sb_command.args(["--dev", "/dev"]);
 
-    for path in ["/dev/dri", "/dev/input", "/dev/snd"] {
+    for path in [
+        "/dev/dri",
+        "/dev/input",
+        "/dev/snd",
+        "/dev/random",
+        "/dev/urandom",
+        "/dev/ntsync",
+
+        // Proprietary NVIDIA driver character devices.
+        "/dev/nvidiactl",
+        "/dev/nvidia-uvm",
+        "/dev/nvidia-uvm-tools",
+        "/dev/nvidia-modeset",
+        "/dev/nvidia-caps",
+        "/dev/nvidia0", "/dev/nvidia1", "/dev/nvidia2",
+        "/dev/nvidia3", "/dev/nvidia4", "/dev/nvidia5",
+        "/dev/nvidia6", "/dev/nvidia7", "/dev/nvidia8",
+        "/dev/nvidia9"
+    ] {
         sb_command.args(["--dev-bind-try", path, path]);
     }
 
@@ -133,18 +170,28 @@ pub fn wrap<'a>(
     }
 
     // Copy original command options.
+    if let Some(cwd) = command.get_current_dir() {
+        sb_command.current_dir(cwd);
+    }
+
     sb_command.arg(command.get_program());
     sb_command.args(command.get_args());
 
-    for (k, v) in command.get_envs() {
-        if let Some(v) = v {
-            sb_command.env(k, v);
-        }
+    for (k, v) in command.get_envs()
+        .flat_map(|(k, v)| v.map(|v| (k, v)))
+    {
+        sb_command.env(k, v);
     }
 
-    // Overwrite environment variables.
+    // Overwrite environment variables from sandbox options.
     for (k, v) in &options.env {
-        sb_command.env(k, v);
+        if let Some(v) = v.strip_prefix('$') {
+            if let Ok(v) = std::env::var(v) {
+                sb_command.env(k, v);
+            }
+        } else {
+            sb_command.env(k, v);
+        }
     }
 
     Ok(sb_command)

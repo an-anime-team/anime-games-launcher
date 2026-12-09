@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Allow users to alias host environment variables inside of game sandbox using
+  `$VAR_NAME` syntax (e.g., `HOME=$HOME`).
+
+### Fixed
+
+- Mount `/dev/ntsync`, `/dev/nvidia0` and other proprietary nvidia driver
+  devices in bwrap sandbox.
+- Do not create empty files in `agl-runtime`'s `Downloader` struct before making
+  HTTP request.
+- Do not lazy load broken zero bytes images in launcher UI.
+- Add missing `--unshare-X` flags for bwrap sandbox.
+- Preserve game's CWD inside of bwrap sandbox.
+
 ## [v2.3.0] - 05.12.2026
 
 ### Added

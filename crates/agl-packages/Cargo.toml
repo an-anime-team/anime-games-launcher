@@ -25,7 +25,7 @@ features = [
 
 [dependencies]
 thiserror = "1.0"
-fastrand = "2.4"
+fastrand = "2.5"
 blake3 = "1.8"
 base32 = "0.5"
 nix-base32 = "0.2.0"

@@ -165,10 +165,12 @@ impl SimpleAsyncComponent for LazyPictureComponent {
                             DownloadOptions {
                                 continue_download: false,
                                 on_update: None,
-                                on_finish: Some(Box::new(move |_| {
-                                    sender.emit(LazyPictureComponentMsg::SetImage(
-                                        Some(ImagePath::path(cache_path))
-                                    ));
+                                on_finish: Some(Box::new(move |total| {
+                                    if total > 0 {
+                                        sender.emit(LazyPictureComponentMsg::SetImage(
+                                            Some(ImagePath::path(cache_path))
+                                        ));
+                                    }
                                 }))
                             }
                         );
