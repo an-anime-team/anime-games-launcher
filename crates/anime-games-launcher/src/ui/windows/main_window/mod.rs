@@ -1828,12 +1828,6 @@ impl SimpleAsyncComponent for MainWindow {
                 let mut command = Command::new(&game_launch_info.binary);
 
                 // Prepare game launch command.
-                if let Some(parent_folder) = game_launch_info.binary.parent()
-                    && parent_folder.is_dir()
-                {
-                    command.current_dir(parent_folder);
-                }
-
                 if let Some(args) = &game_launch_info.args {
                     command.args(args);
                 }
@@ -1842,18 +1836,7 @@ impl SimpleAsyncComponent for MainWindow {
                     command.envs(env);
                 }
 
-                if game_launch_info.stdout.is_some() {
-                    command.stdout(Stdio::piped());
-                } else {
-                    command.stdout(Stdio::inherit());
-                }
-
-                if game_launch_info.stderr.is_some() {
-                    command.stderr(Stdio::piped());
-                } else {
-                    command.stderr(Stdio::inherit());
-                }
-
+                // Prepare sandbox mount options.
                 let config = config::startup();
 
                 let mut mounts = vec![
@@ -1866,7 +1849,7 @@ impl SimpleAsyncComponent for MainWindow {
                     SandboxMountOption::Bind {
                         host_path: config.packages_modules_path.clone(),
                         sandbox_path: config.packages_modules_path.clone(),
-                        read_only: false
+                        read_only: true
                     },
 
                     SandboxMountOption::Bind {
@@ -1920,8 +1903,28 @@ impl SimpleAsyncComponent for MainWindow {
                     }
                 };
 
+                // Setup CWD, stdout and stderr handlers.
+                if let Some(parent_folder) = game_launch_info.binary.parent()
+                    && parent_folder.is_dir()
+                {
+                    command.current_dir(parent_folder);
+                }
+
+                if game_launch_info.stdout.is_some() {
+                    command.stdout(Stdio::piped());
+                } else {
+                    command.stdout(Stdio::inherit());
+                }
+
+                if game_launch_info.stderr.is_some() {
+                    command.stderr(Stdio::piped());
+                } else {
+                    command.stderr(Stdio::inherit());
+                }
+
                 tracing::info!(?command, "launching game");
 
+                // Launch the game.
                 match command.spawn() {
                     Ok(mut child) => {
                         // Stdout handler.
