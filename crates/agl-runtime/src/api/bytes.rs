@@ -64,20 +64,18 @@ impl Bytes {
 
 impl Read for Bytes {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let buf_size = buf.len();
+
         // We haven't reached the end of the buffer yet.
-        if self.pos < self.len {
+        if self.pos < self.len && buf_size != 0 {
             // Amount of bytes to read.
             let n = self.len.saturating_sub(self.pos)
+                .min(buf_size)
                 .min(BYTES_READ_CHUNK_SIZE);
-
-            // Should never happen.
-            if n == 0 {
-                return Ok(0);
-            }
 
             let new_pos = self.pos + n;
 
-            buf.copy_from_slice(&self.buf[self.pos..new_pos]);
+            buf[..n].copy_from_slice(&self.buf[self.pos..new_pos]);
 
             self.pos = new_pos;
 
@@ -95,7 +93,7 @@ impl Read for Bytes {
             return Ok(0);
         };
 
-        buf.copy_from_slice(&self.buf[self.pos..]);
+        buf.extend_from_slice(&self.buf[self.pos..self.len]);
 
         self.pos = self.len;
 
@@ -104,11 +102,10 @@ impl Read for Bytes {
 
     fn read_exact(&mut self, buf: &mut [u8]) -> std::io::Result<()> {
         let n = buf.len();
-        let new_pos = self.pos + n;
 
-        if new_pos > self.len {
-            return Err(std::io::ErrorKind::UnexpectedEof.into());
-        }
+        let new_pos = self.pos.checked_add(n)
+            .filter(|new_pos| *new_pos <= self.len)
+            .ok_or(std::io::ErrorKind::UnexpectedEof)?;
 
         buf.copy_from_slice(&self.buf[self.pos..new_pos]);
 
@@ -136,13 +133,13 @@ impl Seek for Bytes {
                 pos as u64
             }
 
-            SeekFrom::Current(mut pos) => {
-                pos += self.pos as i64;
-
-                // Don't allow lower than 0 position.
-                if pos < 0 {
+            SeekFrom::Current(pos) => {
+                let Some(pos) = i64::try_from(self.pos).ok()
+                    .and_then(|current| current.checked_add(pos))
+                    .filter(|pos| *pos >= 0)
+                else {
                     return Err(std::io::ErrorKind::UnexpectedEof.into());
-                }
+                };
 
                 pos as u64
             }
@@ -247,6 +244,12 @@ impl LuaUserData for Bytes {
 
             // Read exact amount of bytes.
             let buf = if let Some(length) = length {
+                let remaining = bytes.len.saturating_sub(bytes.pos) as u64;
+
+                if length > remaining {
+                    return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into());
+                }
+
                 let mut buf = vec![0; length as usize];
 
                 bytes.read_exact(&mut buf)?;
@@ -256,13 +259,15 @@ impl LuaUserData for Bytes {
 
             // Or just read a chunk of data.
             else {
-                let mut buf = Vec::new();
+                let mut buf = vec![0; BYTES_READ_CHUNK_SIZE];
 
                 let n = bytes.read(&mut buf)?;
 
                 if n == 0 {
                     return Ok(LuaValue::Nil);
                 }
+
+                buf.truncate(n);
 
                 buf
             };
@@ -272,7 +277,11 @@ impl LuaUserData for Bytes {
         });
 
         methods.add_method_mut("read_exact", |lua: &Lua, bytes: &mut Self, len: usize| {
-            let mut buf = Vec::with_capacity(len);
+            if len > bytes.len.saturating_sub(bytes.pos) {
+                return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into());
+            }
+
+            let mut buf = vec![0; len];
 
             bytes.read_exact(&mut buf)?;
 

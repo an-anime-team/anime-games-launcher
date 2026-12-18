@@ -140,7 +140,7 @@ impl FromLua for Promise {
 impl LuaUserData for Promise {
     fn add_fields<F: LuaUserDataFields<Self>>(fields: &mut F) {
         fields.add_field_method_get("finished", |_, promise: &Self| -> Result<bool, LuaError> {
-            Ok(promise.lock().is_some())
+            Ok(promise.lock().is_none())
         });
 
         fields.add_field_method_get("background", |_, promise: &Self| -> Result<bool, LuaError> {
@@ -150,17 +150,29 @@ impl LuaUserData for Promise {
 
     fn add_methods<M: LuaUserDataMethods<Self>>(methods: &mut M) {
         fn poll(lua: &Lua, promise: &Promise) -> Result<(Option<bool>, LuaValue), LuaError> {
-            let mut lock = promise.lock();
+            let value = {
+                let mut lock = promise.lock();
 
-            let Some(value) = lock.take() else {
-                return Err(LuaError::external("task already finished"));
+                let Some(value) = lock.take() else {
+                    return Err(LuaError::external("task already finished"));
+                };
+
+                value
             };
 
             match value {
                 PromiseValue::Value(value) => Ok((Some(true), value)),
 
                 PromiseValue::Callback(callback) => {
-                    let mut values = callback.call::<LuaVariadic<LuaValue>>(())?;
+                    let mut values = match callback.call::<LuaVariadic<LuaValue>>(()) {
+                        Ok(values) => values,
+
+                        Err(err) => {
+                            *promise.lock() = Some(PromiseValue::Callback(callback));
+
+                            return Err(err);
+                        }
+                    };
 
                     match values.len() {
                         0 => Ok((Some(true), LuaValue::Nil)),
@@ -186,7 +198,7 @@ impl LuaUserData for Promise {
 
                             // Do not execute function if it's finished or aborted.
                             if status == Some(false) {
-                                *lock = Some(PromiseValue::Callback(callback));
+                                *promise.lock() = Some(PromiseValue::Callback(callback));
                             }
 
                             Ok((status, value))
@@ -197,7 +209,15 @@ impl LuaUserData for Promise {
                 }
 
                 PromiseValue::Coroutine(coroutine) => {
-                    let value = coroutine.resume::<LuaValue>(())?;
+                    let value = match coroutine.resume::<LuaValue>(()) {
+                        Ok(value) => value,
+
+                        Err(err) => {
+                            *promise.lock() = Some(PromiseValue::Coroutine(coroutine));
+
+                            return Err(err);
+                        }
+                    };
 
                     match coroutine.status() {
                         LuaThreadStatus::Finished => Ok((Some(true), value)),
@@ -206,19 +226,27 @@ impl LuaUserData for Promise {
                         LuaThreadStatus::Resumable |
                         LuaThreadStatus::Running |
                         LuaThreadStatus::Normal => {
-                            *lock = Some(PromiseValue::Coroutine(coroutine));
+                            *promise.lock() = Some(PromiseValue::Coroutine(coroutine));
 
                             Ok((Some(false), value))
                         }
                     }
                 }
 
-                PromiseValue::LuaPromise(promise) => {
-                    let (status, value) = promise.call_method::<(Option<bool>, LuaValue)>("poll", ())?;
+                PromiseValue::LuaPromise(lua_promise) => {
+                    let (status, value) = match lua_promise.call_method::<(Option<bool>, LuaValue)>("poll", ()) {
+                        Ok(result) => result,
+
+                        Err(err) => {
+                            *promise.lock() = Some(PromiseValue::LuaPromise(lua_promise));
+
+                            return Err(err);
+                        }
+                    };
 
                     // Do not execute function if it's finished or aborted.
                     if status == Some(false) {
-                        *lock = Some(PromiseValue::LuaPromise(promise));
+                        *promise.lock() = Some(PromiseValue::LuaPromise(lua_promise));
                     }
 
                     Ok((status, value))
@@ -235,7 +263,7 @@ impl LuaUserData for Promise {
                     }
 
                     else {
-                        *lock = Some(PromiseValue::Task(handle));
+                        *promise.lock() = Some(PromiseValue::Task(handle));
 
                         Ok((Some(false), LuaValue::Nil))
                     }
@@ -246,15 +274,23 @@ impl LuaUserData for Promise {
                         return Ok((Some(true), LuaValue::Nil));
                     }
 
-                    for task in &tasks {
-                        let (status, value) = poll(lua, task)?;
+                    for i in 0..tasks.len() {
+                        let (status, value) = match poll(lua, &tasks[i]) {
+                            Ok(result) => result,
+
+                            Err(err) => {
+                                *promise.lock() = Some(PromiseValue::AnyTask(tasks));
+
+                                return Err(err);
+                            }
+                        };
 
                         if status != Some(false) {
                             return Ok((status, value));
                         }
                     }
 
-                    *lock = Some(PromiseValue::AnyTask(tasks));
+                    *promise.lock() = Some(PromiseValue::AnyTask(tasks));
 
                     Ok((Some(false), LuaValue::Nil))
                 }
@@ -266,10 +302,14 @@ impl LuaUserData for Promise {
         });
 
         methods.add_method("await", |lua: &Lua, promise: &Self, ()| -> Result<LuaValue, LuaError> {
-            let mut lock = promise.lock();
+            let value = {
+                let mut lock = promise.lock();
 
-            let Some(value) = lock.take() else {
-                return Err(LuaError::external("task already finished"));
+                let Some(value) = lock.take() else {
+                    return Err(LuaError::external("task already finished"));
+                };
+
+                value
             };
 
             match value {
@@ -277,7 +317,15 @@ impl LuaUserData for Promise {
 
                 PromiseValue::Callback(callback) => {
                     loop {
-                        let mut values = callback.call::<LuaVariadic<LuaValue>>(())?;
+                        let mut values = match callback.call::<LuaVariadic<LuaValue>>(()) {
+                            Ok(values) => values,
+
+                            Err(err) => {
+                                *promise.lock() = Some(PromiseValue::Callback(callback));
+
+                                return Err(err);
+                            }
+                        };
 
                         match values.len() {
                             1 => {
@@ -311,7 +359,15 @@ impl LuaUserData for Promise {
 
                 PromiseValue::Coroutine(coroutine) => {
                     loop {
-                        let value = coroutine.resume::<LuaValue>(())?;
+                        let value = match coroutine.resume::<LuaValue>(()) {
+                            Ok(value) => value,
+
+                            Err(err) => {
+                                *promise.lock() = Some(PromiseValue::Coroutine(coroutine));
+
+                                return Err(err);
+                            }
+                        };
 
                         match coroutine.status() {
                             LuaThreadStatus::Finished | LuaThreadStatus::Error => {
@@ -325,8 +381,16 @@ impl LuaUserData for Promise {
                     }
                 }
 
-                PromiseValue::LuaPromise(promise) => {
-                    promise.call_method("await", ())
+                PromiseValue::LuaPromise(lua_promise) => {
+                    match lua_promise.call_method::<LuaValue>("await", ()) {
+                        Ok(value) => Ok(value),
+
+                        Err(err) => {
+                            *promise.lock() = Some(PromiseValue::LuaPromise(lua_promise));
+
+                            Err(err)
+                        }
+                    }
                 }
 
                 PromiseValue::Task(handle) => {
@@ -368,8 +432,16 @@ impl LuaUserData for Promise {
                     }
 
                     loop {
-                        for task in &tasks {
-                            let (status, value) = poll(lua, task)?;
+                        for i in 0..tasks.len() {
+                            let (status, value) = match poll(lua, &tasks[i]) {
+                                Ok(result) => result,
+
+                                Err(err) => {
+                                    *promise.lock() = Some(PromiseValue::AnyTask(tasks));
+
+                                    return Err(err);
+                                }
+                            };
 
                             if status != Some(false) {
                                 return Ok(value);

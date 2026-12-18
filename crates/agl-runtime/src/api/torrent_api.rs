@@ -261,11 +261,6 @@ impl TorrentServer {
                                 info = AddTorrentInfo::Url(Cow::Owned(torrent_str));
                             }
 
-                            else if PathBuf::from(&torrent_str).is_file() {
-                                // FIXME: check read permissions in torrent API
-                                info = AddTorrentInfo::TorrentFileBytes(std::fs::read(&torrent_str)?.into());
-                            }
-
                             Ok(info)
                         }
 
@@ -662,7 +657,7 @@ impl TorrentApi {
                                 CreateTorrentOptions {
                                     name: name.as_deref(),
                                     piece_length: piece_size,
-                                    trackers: vec![]
+                                    trackers: trackers.clone()
                                 },
                                 &BlockingSpawner::new(4)
                             ).await;
@@ -710,7 +705,7 @@ impl TorrentApi {
                     let module_context = module_context.clone();
                     let torrent_server = torrent_server.clone();
 
-                    lua.create_function(move |lua: &Lua, (torrent, options): (Bytes, Option<LuaTable>)| {
+                    lua.create_function(move |lua: &Lua, (mut torrent, options): (Bytes, Option<LuaTable>)| {
                         let mut output_dir = module_context.temp_dir.to_path_buf();
                         let mut trackers = None;
                         let mut paused = false;
@@ -761,6 +756,35 @@ impl TorrentApi {
 
                         if !module_context.can_write_path(&output_dir) {
                             return Err(LuaError::external("no output directory write permissions"));
+                        }
+
+                        // Resolve local torrent file paths with module permissions.
+                        let torrent_str = String::from_utf8_lossy(&torrent).to_string();
+
+                        let is_remote = torrent_str.starts_with("magnet:")
+                            || torrent_str.starts_with("http")
+                            || matches!(TorrentIdOrHash::parse(&torrent_str), Ok(TorrentIdOrHash::Hash(_)));
+
+                        if !is_remote {
+                            let mut path = PathBuf::from(&torrent_str);
+
+                            if path.is_relative() {
+                                path = module_context.module_dir.join(path);
+                            }
+
+                            if let Ok(path) = normalize_path(path, true)
+                                && path.is_file()
+                            {
+                                if !api_context.can_access_path(&path) {
+                                    return Err(LuaError::external("torrent file path cannot be accessed"));
+                                }
+
+                                if !module_context.can_read_path(&path) {
+                                    return Err(LuaError::external("no torrent file path read permissions"));
+                                }
+
+                                torrent = Bytes::from(std::fs::read(&path)?);
+                            }
                         }
 
                         let torrent_server = torrent_server.clone();

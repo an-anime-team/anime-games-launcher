@@ -16,7 +16,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
 use mlua::prelude::*;
@@ -56,22 +56,95 @@ pub mod process_api;
 
 use crate::module::ModuleScope;
 
-/// Normalize path by resolving symbolic links.
+/// Resolve the longest existing prefix of the path via `canonicalize` and
+/// append the remaining non-existing components.
+fn resolve_existing_prefix(path: &Path) -> std::io::Result<PathBuf> {
+    let mut prefix = path.to_path_buf();
+    let mut tail = Vec::new();
+
+    loop {
+        if prefix.symlink_metadata().is_ok() || prefix.exists() {
+            let mut resolved = std::fs::canonicalize(&prefix)?;
+
+            for part in tail.into_iter().rev() {
+                resolved.push(part);
+            }
+
+            return Ok(resolved);
+        }
+
+        match (prefix.parent(), prefix.file_name()) {
+            (Some(parent), Some(name)) => {
+                tail.push(name.to_os_string());
+
+                prefix = parent.to_path_buf();
+            }
+
+            _ => return Ok(path.to_path_buf())
+        }
+    }
+}
+
+/// Normalize path by collapsing `.`/`..` and resolving symbolic links.
 pub fn normalize_path(
-    mut path: PathBuf,
+    path: PathBuf,
     resolve_symlinks: bool
 ) -> std::io::Result<PathBuf> {
-    while resolve_symlinks && path.is_symlink() {
-        path = path.read_link()?;
+    let mut clean = PathBuf::new();
+
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+
+            Component::ParentDir => {
+                if !clean.pop() {
+                    clean.push(component.as_os_str());
+                }
+            }
+
+            component => clean.push(component.as_os_str())
+        }
     }
 
-    Ok(path.components().collect())
+    if !resolve_symlinks {
+        // Resolve symlinks in the parent directory only, preserving the final
+        // path component so that operations like remove can target symlinks
+        // themselves.
+        match (clean.parent(), clean.file_name()) {
+            (Some(parent), Some(file_name)) if !parent.as_os_str().is_empty() => {
+                let mut resolved = resolve_existing_prefix(parent)?;
+
+                resolved.push(file_name);
+
+                Ok(resolved)
+            }
+
+            _ => Ok(clean)
+        }
+    }
+
+    else {
+        resolve_existing_prefix(&clean)
+    }
 }
 
 fn path_is_parent_of(parent: &Path, child: &Path) -> bool {
-    parent.components()
-        .zip(child.components())
-        .all(|(p, c)| p == c)
+    if parent.as_os_str().is_empty() {
+        return false;
+    }
+
+    if child.starts_with(parent) {
+        return true;
+    }
+
+    // Resolve symlinks in both paths.
+    match (
+        normalize_path(parent.to_path_buf(), true),
+        normalize_path(child.to_path_buf(), true)
+    ) {
+        (Ok(parent), Ok(child)) => child.starts_with(&parent),
+        _ => false
+    }
 }
 
 /// Luau runtime API building context.

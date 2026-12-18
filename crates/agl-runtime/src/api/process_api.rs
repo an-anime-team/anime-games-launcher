@@ -282,8 +282,12 @@ impl ProcessApi {
                         return Err(LuaError::external("invalid process handle"));
                     };
 
-                    // Kill the process and remove its handle.
+                    // Kill the process.
                     process.kill()?;
+
+                    // Wait for process to finish.
+                    let _ = process.wait();
+
                     handles.remove(&handle);
 
                     Ok(())

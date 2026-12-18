@@ -120,7 +120,7 @@ impl FilesystemApi {
                             return Err(LuaError::external("this path cannot be accessed"));
                         }
 
-                        let metadata = path.metadata()?;
+                        let metadata = std::fs::symlink_metadata(&path)?;
 
                         let result = lua.create_table_with_capacity(0, 6)?;
 
@@ -231,11 +231,16 @@ impl FilesystemApi {
                         }
 
                         async fn try_copy(source: &Path, target: &Path) -> std::io::Result<()> {
-                            if source.is_file() {
-                                fs::copy(source, target).await?;
+                            let metadata = std::fs::symlink_metadata(source)?;
+
+                            if metadata.is_symlink() {
+                                // FIXME: only works on unix systems while we target
+                                //        to support all the OSes.
+                                #[cfg(target_family = "unix")]
+                                std::os::unix::fs::symlink(source.read_link()?, target)?;
                             }
 
-                            else if source.is_dir() {
+                            else if metadata.is_dir() {
                                 fs::create_dir_all(target).await?;
 
                                 for entry in source.read_dir()? {
@@ -248,18 +253,8 @@ impl FilesystemApi {
                                 }
                             }
 
-                            else if source.is_symlink() {
-                                // FIXME: only works on unix systems while we target
-                                //        to support all the OSes.
-
-                                #[allow(clippy::collapsible_if)]
-                                if let Some(source_filename) = source.file_name() {
-                                    #[cfg(target_family = "unix")]
-                                    std::os::unix::fs::symlink(
-                                        source.read_link()?,
-                                        target.join(source_filename)
-                                    )?;
-                                }
+                            else {
+                                fs::copy(source, target).await?;
                             }
 
                             Ok(())
@@ -304,7 +299,7 @@ impl FilesystemApi {
                             })?;
 
                         if !api_context.can_access_path(&source) {
-                            return Err(LuaError::external("target path cannot be accessed"));
+                            return Err(LuaError::external("source path cannot be accessed"));
                         }
 
                         if !api_context.can_access_path(&target) {
@@ -330,17 +325,18 @@ impl FilesystemApi {
                         }
 
                         async fn try_move(source: &Path, target: &Path) -> std::io::Result<()> {
-                            if source.is_file() {
-                                // Try to rename the file (mv) or copy it and then
-                                // remove the source if mv has failed (different
-                                // mounts).
+                            let metadata = std::fs::symlink_metadata(source)?;
+
+                            if metadata.is_symlink() {
                                 if fs::rename(source, target).await.is_err() {
-                                    fs::copy(source, target).await?;
+                                    #[cfg(target_family = "unix")]
+                                    std::os::unix::fs::symlink(source.read_link()?, target)?;
+
                                     fs::remove_file(source).await?;
                                 }
                             }
 
-                            else if source.is_dir() {
+                            else if metadata.is_dir() {
                                 // Try to rename the folder (mv) or create a target
                                 // folder and move all the files there.
                                 if fs::rename(source, target).await.is_err() {
@@ -359,16 +355,14 @@ impl FilesystemApi {
                                 }
                             }
 
-                            else if source.is_symlink() {
-                                if let Some(source_filename) = source.file_name() {
-                                    #[cfg(target_family = "unix")]
-                                    std::os::unix::fs::symlink(
-                                        source.read_link()?,
-                                        target.join(source_filename)
-                                    )?;
+                            else {
+                                // Try to move the file or copy it and then
+                                // remove the source if moving has failed
+                                // (different mounts).
+                                if fs::rename(source, target).await.is_err() {
+                                    fs::copy(source, target).await?;
+                                    fs::remove_file(source).await?;
                                 }
-
-                                fs::remove_file(source).await?;
                             }
 
                             Ok(())

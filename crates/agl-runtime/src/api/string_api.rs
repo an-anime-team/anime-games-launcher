@@ -276,6 +276,7 @@ impl FromStr for StringEncoding {
                     &base64::alphabet::STANDARD,
                     base64::engine::GeneralPurposeConfig::new()
                         .with_encode_padding(false)
+                        .with_decode_padding_mode(base64::engine::DecodePaddingMode::Indifferent)
                 );
 
                 Ok(Self::Base64(encoding))
@@ -296,6 +297,7 @@ impl FromStr for StringEncoding {
                     &base64::alphabet::URL_SAFE,
                     base64::engine::GeneralPurposeConfig::new()
                         .with_encode_padding(false)
+                        .with_decode_padding_mode(base64::engine::DecodePaddingMode::Indifferent)
                 );
 
                 Ok(Self::Base64(encoding))
@@ -493,9 +495,9 @@ mod tests {
             ("base32/hex-nopad",     "91imor3f5gg5erridhi22"),
             ("base64",               "SGVsbG8sIFdvcmxkIQ=="),
             ("base64/pad",           "SGVsbG8sIFdvcmxkIQ=="),
-            // ("base64/nopad",         "SGVsbG8sIFdvcmxkIQ"),
+            ("base64/nopad",         "SGVsbG8sIFdvcmxkIQ"),
             ("base64/urlsafe-pad",   "SGVsbG8sIFdvcmxkIQ=="),
-            // ("base64/urlsafe-nopad", "SGVsbG8sIFdvcmxkIQ")
+            ("base64/urlsafe-nopad", "SGVsbG8sIFdvcmxkIQ")
         ];
 
         for (name, value) in encodings {

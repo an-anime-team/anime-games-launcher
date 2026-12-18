@@ -392,17 +392,17 @@ impl SqliteApi {
                     let mut handles = connection_handles.lock()
                         .map_err(|err| LuaError::external(format!("failed to read handle: {err}")))?;
 
-                    let Some(connection) = handles.get_mut(&handle) else {
+                    let Some(connection) = handles.remove(&handle) else {
                         return Err(LuaError::external("invalid database connection handle"));
                     };
+
+                    drop(handles);
 
                     connection.execute("PRAGMA optimize", [])
                         .map_err(LuaError::external)?;
 
                     connection.cache_flush()
                         .map_err(LuaError::external)?;
-
-                    handles.remove(&handle);
 
                     Ok(())
                 })?
