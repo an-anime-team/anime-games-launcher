@@ -311,11 +311,6 @@ impl PathApi {
                         path = context.module_dir.join(path);
                     }
 
-                    path = normalize_path(path, true)
-                        .map_err(|err| {
-                            LuaError::external(format!("failed to normalize path: {err}"))
-                        })?;
-
                     let result = lua.create_table_with_capacity(0, 2)?;
 
                     result.raw_set("read", context.can_read_path(&path))?;

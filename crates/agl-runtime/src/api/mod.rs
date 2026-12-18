@@ -56,95 +56,40 @@ pub mod process_api;
 
 use crate::module::ModuleScope;
 
-/// Resolve the longest existing prefix of the path via `canonicalize` and
-/// append the remaining non-existing components.
-fn resolve_existing_prefix(path: &Path) -> std::io::Result<PathBuf> {
-    let mut prefix = path.to_path_buf();
-    let mut tail = Vec::new();
-
-    loop {
-        if prefix.symlink_metadata().is_ok() || prefix.exists() {
-            let mut resolved = std::fs::canonicalize(&prefix)?;
-
-            for part in tail.into_iter().rev() {
-                resolved.push(part);
-            }
-
-            return Ok(resolved);
-        }
-
-        match (prefix.parent(), prefix.file_name()) {
-            (Some(parent), Some(name)) => {
-                tail.push(name.to_os_string());
-
-                prefix = parent.to_path_buf();
-            }
-
-            _ => return Ok(path.to_path_buf())
-        }
-    }
-}
-
 /// Normalize path by collapsing `.`/`..` and resolving symbolic links.
 pub fn normalize_path(
-    path: PathBuf,
+    mut path: PathBuf,
     resolve_symlinks: bool
 ) -> std::io::Result<PathBuf> {
-    let mut clean = PathBuf::new();
+    while resolve_symlinks && path.is_symlink() {
+        path = path.read_link()?;
+    }
+
+    let mut normalized = PathBuf::new();
 
     for component in path.components() {
         match component {
             Component::CurDir => {}
 
             Component::ParentDir => {
-                if !clean.pop() {
-                    clean.push(component.as_os_str());
+                if matches!(normalized.components().next_back(), Some(Component::Normal(_))) {
+                    normalized.pop();
+                }
+
+                else if !normalized.has_root() {
+                    normalized.push(component.as_os_str());
                 }
             }
 
-            component => clean.push(component.as_os_str())
+            component => normalized.push(component.as_os_str())
         }
     }
 
-    if !resolve_symlinks {
-        // Resolve symlinks in the parent directory only, preserving the final
-        // path component so that operations like remove can target symlinks
-        // themselves.
-        match (clean.parent(), clean.file_name()) {
-            (Some(parent), Some(file_name)) if !parent.as_os_str().is_empty() => {
-                let mut resolved = resolve_existing_prefix(parent)?;
-
-                resolved.push(file_name);
-
-                Ok(resolved)
-            }
-
-            _ => Ok(clean)
-        }
-    }
-
-    else {
-        resolve_existing_prefix(&clean)
-    }
+    Ok(normalized)
 }
 
 fn path_is_parent_of(parent: &Path, child: &Path) -> bool {
-    if parent.as_os_str().is_empty() {
-        return false;
-    }
-
-    if child.starts_with(parent) {
-        return true;
-    }
-
-    // Resolve symlinks in both paths.
-    match (
-        normalize_path(parent.to_path_buf(), true),
-        normalize_path(child.to_path_buf(), true)
-    ) {
-        (Ok(parent), Ok(child)) => child.starts_with(&parent),
-        _ => false
-    }
+    !parent.as_os_str().is_empty() && child.starts_with(parent)
 }
 
 /// Luau runtime API building context.
@@ -189,10 +134,12 @@ pub struct ModuleContext {
 
 impl Default for ModuleContext {
     fn default() -> Self {
+        let temp_dir = std::env::temp_dir();
+
         Self {
-            temp_dir: Arc::new(std::env::temp_dir()),
-            module_dir: Arc::new(std::env::temp_dir()),
-            persistent_dir: Arc::new(std::env::temp_dir()),
+            temp_dir: Arc::new(temp_dir.clone()),
+            module_dir: Arc::new(temp_dir.clone()),
+            persistent_dir: Arc::new(temp_dir),
             scope: Arc::new(RwLock::new(ModuleScope::default()))
         }
     }
