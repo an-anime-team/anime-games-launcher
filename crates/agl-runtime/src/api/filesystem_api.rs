@@ -33,6 +33,11 @@ use super::*;
 pub const IO_READ_CHUNK_LEN: usize = 4096; // 4 KiB file reads
 pub const IO_BUFFER_SIZE: usize = 64 * 1024; // 64 KiB read/write in-RAM cache
 
+struct FileHandle {
+    file: BufReaderWriter<File>,
+    writable: bool
+}
+
 pub struct FilesystemApi {
     lua: Lua,
 
@@ -502,9 +507,10 @@ impl FilesystemApi {
                             handle = rand::random::<i32>();
                         }
 
-                        let buf = BufReaderWriter::with_capacity(file, IO_BUFFER_SIZE);
-
-                        handles.insert(handle, buf);
+                        handles.insert(handle, FileHandle {
+                            file: BufReaderWriter::with_capacity(file, IO_BUFFER_SIZE),
+                            writable: write || append
+                        });
 
                         Ok(handle)
                     })
@@ -520,17 +526,17 @@ impl FilesystemApi {
                             LuaError::external(format!("failed to read handle: {err}"))
                         })?;
 
-                    let Some(file) = handles.get_mut(&handle) else {
+                    let Some(handle) = handles.get_mut(&handle) else {
                         return Err(LuaError::external("invalid file handle"));
                     };
 
                     // Seek the file.
                     if position >= 0 {
-                        file.seek(SeekFrom::Start(position as u64))?;
+                        handle.file.seek(SeekFrom::Start(position as u64))?;
                     }
 
                     else {
-                        file.seek(SeekFrom::End(position))?;
+                        handle.file.seek(SeekFrom::End(position))?;
                     }
 
                     Ok(())
@@ -546,11 +552,11 @@ impl FilesystemApi {
                             LuaError::external(format!("failed to read handle: {err}"))
                         })?;
 
-                    let Some(file) = handles.get_mut(&handle) else {
+                    let Some(handle) = handles.get_mut(&handle) else {
                         return Err(LuaError::external("invalid file handle"));
                     };
 
-                    file.seek(SeekFrom::Current(offset))?;
+                    handle.file.seek(SeekFrom::Current(offset))?;
 
                     Ok(())
                 })?
@@ -565,11 +571,11 @@ impl FilesystemApi {
                             LuaError::external(format!("failed to read handle: {err}"))
                         })?;
 
-                    let Some(file) = handles.get_mut(&handle) else {
+                    let Some(handle) = handles.get_mut(&handle) else {
                         return Err(LuaError::external("invalid file handle"));
                     };
 
-                    file.inner_mut().set_len(length)?;
+                    handle.file.inner_mut().set_len(length)?;
 
                     Ok(())
                 })?
@@ -584,18 +590,18 @@ impl FilesystemApi {
                             LuaError::external(format!("failed to read handle: {err}"))
                         })?;
 
-                    let Some(file) = handles.get_mut(&handle) else {
+                    let Some(handle) = handles.get_mut(&handle) else {
                         return Err(LuaError::external("invalid file handle"));
                     };
 
                     // Seek the file if position is given.
                     if let Some(position) = position {
                         if position >= 0 {
-                            file.seek(SeekFrom::Start(position as u64))?;
+                            handle.file.seek(SeekFrom::Start(position as u64))?;
                         }
 
                         else {
-                            file.seek(SeekFrom::End(position))?;
+                            handle.file.seek(SeekFrom::End(position))?;
                         }
                     }
 
@@ -603,7 +609,7 @@ impl FilesystemApi {
                     if let Some(length) = length {
                         let mut buf = vec![0; length as usize];
 
-                        file.read_exact(&mut buf)?;
+                        handle.file.read_exact(&mut buf)?;
 
                         Bytes::from(buf)
                             .into_lua(lua)
@@ -613,7 +619,7 @@ impl FilesystemApi {
                     else {
                         let mut buf = [0; IO_READ_CHUNK_LEN];
 
-                        let len = file.read(&mut buf)?;
+                        let len = handle.file.read(&mut buf)?;
 
                         if len == 0 {
                             return Ok(LuaValue::Nil);
@@ -634,23 +640,23 @@ impl FilesystemApi {
                             LuaError::external(format!("failed to read handle: {err}"))
                         })?;
 
-                    let Some(file) = handles.get_mut(&handle) else {
+                    let Some(handle) = handles.get_mut(&handle) else {
                         return Err(LuaError::external("invalid file handle"));
                     };
 
                     // Seek the file if position is given.
                     if let Some(position) = position {
                         if position >= 0 {
-                            file.seek(SeekFrom::Start(position as u64))?;
+                            handle.file.seek(SeekFrom::Start(position as u64))?;
                         }
 
                         else {
-                            file.seek(SeekFrom::End(position))?;
+                            handle.file.seek(SeekFrom::End(position))?;
                         }
                     }
 
                     // Write the content to the file.
-                    file.write_all(content.as_slice())?;
+                    handle.file.write_all(content.as_slice())?;
 
                     Ok(())
                 })?
@@ -665,9 +671,11 @@ impl FilesystemApi {
                             LuaError::external(format!("failed to read handle: {err}"))
                         })?;
 
-                    // Flush the file if the handle is valid.
-                    if let Some(file) = handles.get_mut(&handle) {
-                        file.flush()?;
+                    // Flush the file if the handle is valid and writable.
+                    if let Some(handle) = handles.get_mut(&handle)
+                        && handle.writable
+                    {
+                        handle.file.flush()?;
                     }
 
                     Ok(())
@@ -683,13 +691,13 @@ impl FilesystemApi {
                             LuaError::external(format!("failed to read handle: {err}"))
                         })?;
 
-                    // Flush the file if the handle is valid.
-                    if let Some(file) = handles.get_mut(&handle) {
-                        file.flush()?;
+                    // Remove and flush the file handle if it is valid and
+                    // writable.
+                    if let Some(mut handle) = handles.remove(&handle)
+                        && handle.writable
+                    {
+                        handle.file.flush()?;
                     }
-
-                    // Remove the file handle.
-                    handles.remove(&handle);
 
                     Ok(())
                 })?
