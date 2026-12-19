@@ -35,6 +35,13 @@
                 aws-lc,
                 sqlite,
                 zstd,
+                gnutar,
+                xz,
+                xdg-utils,
+                python3,
+
+                steam-run,
+                bundleSteamRun ? true,
 
                 sqliteSupport ? true,
                 protobufSupport ? true,
@@ -113,7 +120,7 @@
 
                     preFixup = ''
                         gappsWrapperArgs+=(
-                            --prefix PATH : "${lib.makeBinPath [ unzip p7zip bubblewrap ]}"
+                            --prefix PATH : "${lib.makeBinPath ([ unzip p7zip gnutar xz bubblewrap xdg-utils python3] ++ lib.optional bundleSteamRun steam-run)}" \
                         )
                     '';
                 };
@@ -134,6 +141,8 @@
                 aws-lc,
                 sqlite,
                 zstd,
+                gnutar,
+                xz,
 
                 sqliteSupport ? true,
                 protobufSupport ? true,
@@ -197,7 +206,7 @@
 
                     preFixup = ''
                         wrapProgram $out/bin/anirun \
-                            --prefix PATH : "${lib.makeBinPath [ unzip p7zip ]}" \
+                            --prefix PATH : "${lib.makeBinPath [ unzip p7zip gnutar xz ]}" \
                             ${lib.optionalString portalSupport ''
                                 --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath [ wayland ]}"
                             ''}
@@ -240,6 +249,10 @@
                             unzip
                             p7zip
                             bubblewrap
+                            gnutar
+                            xz
+                            xdg-utils
+                            
 
                             # adwaita-1-demo
                             libadwaita.devdoc
@@ -268,6 +281,7 @@
                                 torrentSupport = cfg.api.torrent;
                                 portalSupport = cfg.api.portal;
                                 secretsSupport = cfg.api.secrets;
+                                bundleSteamRun = cfg.api.bundleSteamRun;
                             };
 
                             description = "The anime-games-launcher package to use";
@@ -303,6 +317,12 @@
                                 default = true;
                                 description = "Build anime-games-launcher with the secrets API";
                             };
+
+                            bundleSteamRun = lib.mkOption {
+                                type = lib.types.bool;
+                                default = true;
+                                description = "Bundle steam-run with anime-games-launcher";
+                            };
                         };
 
                         anirun = {
@@ -317,6 +337,7 @@
                                     torrentSupport = cfg.anirun.api.torrent;
                                     portalSupport = cfg.anirun.api.portal;
                                     secretsSupport = cfg.anirun.api.secrets;
+                                    bundleSteamRun = cfg.api.bundleSteamRun;
                                 };
 
                                 description = "The anirun package to use";
