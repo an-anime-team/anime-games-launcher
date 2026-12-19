@@ -252,7 +252,6 @@
                             gnutar
                             xz
                             xdg-utils
-                            
 
                             # adwaita-1-demo
                             libadwaita.devdoc
@@ -389,11 +388,13 @@
                     config = installPackages packages;
                 };
             in {
-                nixosModules.anime-games-launcher = mkModule (packages: {environment.systemPackages = packages;});
+                nixosModules.anime-games-launcher = mkModule (packages: { environment.systemPackages = packages; });
                 nixosModules.default = self.nixosModules.anime-games-launcher;
-                homeManagerModules.anime-games-launcher = mkModule (packages: {home = {inherit packages;};});
+
+                homeManagerModules.anime-games-launcher = mkModule (packages: { home = { inherit packages; }; });
                 homeManagerModules.default = self.homeManagerModules.anime-games-launcher;
-                hjemModules.anime-games-launcher = mkModule (packages: {inherit packages;});
+
+                hjemModules.anime-games-launcher = mkModule (packages: { inherit packages; });
                 hjemModules.default = self.hjemModules.anime-games-launcher;
             }
         );
