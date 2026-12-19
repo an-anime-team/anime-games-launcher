@@ -265,9 +265,18 @@
                         ];
                     };
                 }
-            )) // {
-                nixosModules.anime-games-launcher = { config, lib, pkgs, ... }: let
+            )) // (
+            let
+                mkModule = installPackages: {
+                    config,
+                    lib,
+                    pkgs,
+                    ...
+                }: let
                     cfg = config.programs.anime-games-launcher;
+                    packages =
+                        lib.optional cfg.enable cfg.package
+                        ++ lib.optional cfg.anirun.enable cfg.anirun.package;
                 in {
                     options.programs.anime-games-launcher = {
                         enable = lib.mkEnableOption "Enable Anime Games Launcher";
@@ -377,15 +386,15 @@
                         };
                     };
 
-                    config = lib.mkMerge [
-                        (lib.mkIf cfg.enable {
-                            environment.systemPackages = [ cfg.package ];
-                        })
-
-                        (lib.mkIf cfg.anirun.enable {
-                            environment.systemPackages = [ cfg.anirun.package ];
-                        })
-                    ];
+                    config = installPackages packages;
                 };
-            };
+            in {
+                nixosModules.anime-games-launcher = mkModule (packages: {environment.systemPackages = packages;});
+                nixosModules.default = self.nixosModules.anime-games-launcher;
+                homeManagerModules.anime-games-launcher = mkModule (packages: {home = {inherit packages;};});
+                homeManagerModules.default = self.homeManagerModules.anime-games-launcher;
+                hjemModules.anime-games-launcher = mkModule (packages: {inherit packages;});
+                hjemModules.default = self.hjemModules.anime-games-launcher;
+            }
+        );
 }
