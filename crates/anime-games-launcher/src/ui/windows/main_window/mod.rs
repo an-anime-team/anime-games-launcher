@@ -19,7 +19,7 @@
 use std::io::Read;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use adw::prelude::*;
@@ -31,6 +31,7 @@ use serde_json::Value as Json;
 use anyhow::Context;
 
 use agl_core::tasks;
+use agl_core::network::is_remote;
 use agl_core::network::downloader::{Downloader, DownloadOptions};
 use agl_locale::string::LocalizableString;
 use agl_packages::hash::Hash;
@@ -715,6 +716,12 @@ impl SimpleAsyncComponent for MainWindow {
 
             // Either fetch package scopes list or use cached one.
             for url in &config.packages_scopes_lists {
+                if !is_remote(url) {
+                    anyhow::ensure!(Path::new(url).is_absolute(), "expected an absolute scopes list path: {url}");
+                    paths.push(PathBuf::from(url));
+                    continue;
+                }
+
                 let cache_path = cache::get_path(url);
 
                 cache_hits.insert(cache_path.clone());
@@ -798,6 +805,13 @@ impl SimpleAsyncComponent for MainWindow {
 
             // Either fetch game registry manifest or use cached one.
             for (i, url) in config.games_registries.iter().enumerate() {
+                // Push directly if the registry is a local path.
+                if !is_remote(url) {
+                    anyhow::ensure!(Path::new(url).is_absolute(), "expected an absolute registry path: {url}");
+                    paths.push((i, PathBuf::from(url)));
+                    continue;
+                }
+
                 let cache_path = cache::get_path(url);
 
                 cache_hits.insert(cache_path.clone());
@@ -854,7 +868,7 @@ impl SimpleAsyncComponent for MainWindow {
 
             let mut games_manifests = Vec::with_capacity(paths.len());
 
-            for (_, path) in paths {
+            for (i, path) in paths {
                 tracing::trace!(?path, "reading game registry");
 
                 let registry = tasks::fs::read(path).await?;
@@ -867,7 +881,9 @@ impl SimpleAsyncComponent for MainWindow {
 
                 // List all the games manifests' URLs and whether they're
                 // featured.
-                for game in registry.games {
+                for mut game in registry.games {
+                    games::resolve_path(&config.games_registries[i], &mut game.url)?;
+
                     match games_manifests.iter_mut().find(|(url, _)| url == &game.url) {
                         Some((_, featured)) => *featured |= game.featured,
                         None => games_manifests.push((game.url, game.featured))
@@ -892,7 +908,14 @@ impl SimpleAsyncComponent for MainWindow {
             let mut paths = Vec::with_capacity(games_manifests.len());
 
             // Iterate over the list of game manifests URLs.
-            for (url, is_featured) in games_manifests {
+            for (i, (url, is_featured)) in games_manifests.into_iter().enumerate() {
+                // Push directly if the manifest is a local path.
+                if !is_remote(&url) {
+                    let path = PathBuf::from(&url);
+                    paths.push((i, url, path, is_featured));
+                    continue;
+                }
+
                 let cache_path = cache::get_path(&url);
 
                 cache_hits.insert(cache_path.clone());
@@ -918,6 +941,7 @@ impl SimpleAsyncComponent for MainWindow {
                     );
 
                     tasks.push((
+                        i,
                         url,
                         is_featured,
                         cache_path,
@@ -927,17 +951,17 @@ impl SimpleAsyncComponent for MainWindow {
 
                 // Otherwise add the cached path and info.
                 else {
-                    paths.push((url, cache_path, is_featured));
+                    paths.push((i, url, cache_path, is_featured));
                 }
             }
 
             // Wait for all the game manifests to be downloaded.
-            for (url, is_featured, path, task) in tasks {
+            for (i, url, is_featured, path, task) in tasks {
                 tracing::trace!(?url, ?path, "awaiting game manifest downloading");
 
                 match task.wait().await {
                     Ok(_) => {
-                        paths.push((url, path, is_featured));
+                        paths.push((i, url, path, is_featured));
                     }
 
                     Err(err) => {
@@ -948,6 +972,9 @@ impl SimpleAsyncComponent for MainWindow {
                     }
                 }
             }
+
+            // Restore original games manifests order.
+            paths.sort_by_key(|(i, _, _, _)| *i);
 
             // Clear cache.
 
@@ -986,6 +1013,44 @@ impl SimpleAsyncComponent for MainWindow {
                 }
             }
 
+            // Add store page games.
+
+            tracing::debug!(?paths, "adding store page games");
+
+            let mut games = Vec::with_capacity(paths.len());
+
+            // Read games manifests.
+            for (_, url, path, is_featured) in paths {
+                tracing::trace!(?url, ?path, "reading game manifest");
+
+                let manifest = games::read_manifest(&url, &path).await?;
+
+                let name = games::get_name(
+                    manifest.game.name.as_deref(),
+                    url.as_str()
+                );
+
+                // If there's yet no game with the same name then add it.
+                if !games.iter().any(|(game_name, _, _, _)| game_name == &name) {
+                    games.push((name, url, is_featured, manifest));
+                }
+
+                else {
+                    tracing::warn!(
+                        ?url,
+                        ?name,
+                        title = manifest.game.title.default_translation(),
+                        "a game with the same name has already been added to the store page"
+                    );
+                }
+            }
+
+            sender.input(MainWindowMsg::SetLoadingStatus(Some(
+                i18n!("adding_store_page_games")
+                    .unwrap_or("Adding store page games")
+                    .to_string()
+            )));
+
             // Load added game packages locks.
 
             tracing::debug!("loading added game packages locks");
@@ -1000,6 +1065,10 @@ impl SimpleAsyncComponent for MainWindow {
                 .context("failed to open packages storage")?;
 
             let mut resources = HashSet::new();
+
+            let preferred_urls: HashMap<String, String> = games.iter()
+                .map(|(name, url, _, _)| (name.clone(), url.clone()))
+                .collect();
 
             for entry in config.games_path.read_dir()? {
                 let entry = entry?;
@@ -1049,15 +1118,20 @@ impl SimpleAsyncComponent for MainWindow {
 
                 let mut outdated = false;
 
-                if cache::is_expired(
-                    &entry.path(),
-                    config.cache_game_packages_duration
-                ).await? {
+                let target_url = preferred_urls.get(&name).unwrap_or(&lock.url);
+                let url_changed = target_url != &lock.url;
+
+                // Update game package in case registry changed or cache exprired.
+                // Local scripts can change without a change to the manifest URL.
+                if url_changed || !is_remote(target_url)
+                    || cache::is_expired(&expected_path, config.cache_game_packages_duration).await?
+                {
                     tracing::trace!(
                         path = ?entry.path(),
                         ?name,
                         ?title,
-                        "updating added game package lock, cache is expired"
+                        ?target_url,
+                        "updating added game package lock"
                     );
 
                     sender.input(MainWindowMsg::SetLoadingStatus(Some(
@@ -1071,12 +1145,14 @@ impl SimpleAsyncComponent for MainWindow {
                     let prev_sandbox = lock.sandbox.clone();
 
                     // Try to update game package.
-                    match GameLock::download(&lock.url, &storage).await {
+                    match GameLock::download(target_url, &storage).await {
                         // If succeeded, then replace old package file by a
                         // new one.
                         Ok(mut new_lock) => {
-                            new_lock.scope = prev_scope;
-                            new_lock.sandbox = prev_sandbox;
+                            if !url_changed {
+                                new_lock.scope = prev_scope;
+                                new_lock.sandbox = prev_sandbox;
+                            }
 
                             tasks::fs::write(
                                 expected_path,
@@ -1179,50 +1255,6 @@ impl SimpleAsyncComponent for MainWindow {
             {
                 tasks::fs::remove_dir_all(&config.packages_temporary_path).await?;
                 tasks::fs::create_dir_all(&config.packages_temporary_path).await?;
-            }
-
-            // Add store page games.
-
-            tracing::debug!(?paths, "adding store page games");
-
-            sender.input(MainWindowMsg::SetLoadingStatus(Some(
-                i18n!("adding_store_page_games")
-                    .unwrap_or("Adding store page games")
-                    .to_string()
-            )));
-
-            let mut games = Vec::with_capacity(paths.len());
-
-            // Read games manifests.
-            for (url, path, is_featured) in paths {
-                tracing::trace!(?url, ?path, "reading game manifest");
-
-                let manifest = tasks::fs::read(path).await?;
-
-                let manifest = serde_json::from_slice::<Json>(&manifest)
-                    .context("failed to decode json file with game manifest")?;
-
-                let manifest = GameManifest::from_json(&manifest)
-                    .context("failed to deserialize game manifest")?;
-
-                let name = games::get_name(
-                    manifest.game.name.as_deref(),
-                    url.as_str()
-                );
-
-                // If there's yet no game with the same name then add it.
-                if !games.iter().any(|(game_name, _, _, _)| game_name == &name) {
-                    games.push((name, url, is_featured, manifest));
-                }
-
-                else {
-                    tracing::warn!(
-                        ?url,
-                        ?name,
-                        title = manifest.game.title.default_translation(),
-                        "a game with the same name has already been added to the store page"
-                    );
-                }
             }
 
             // Show featured games first.

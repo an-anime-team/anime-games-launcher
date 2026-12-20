@@ -18,3 +18,8 @@
 
 #[cfg(feature = "network-downloader")]
 pub mod downloader;
+
+pub fn is_remote(url: &str) -> bool {
+    // Let's ignore other remote schema and file:// for now...
+    url.starts_with("https://") || url.starts_with("http://")
+}

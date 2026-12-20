@@ -24,6 +24,7 @@ use serde_json::{json, Value as Json};
 
 use agl_core::export::hashes::seahash;
 use agl_core::tasks;
+use agl_core::network::is_remote;
 use agl_core::network::downloader::{Downloader, DownloadOptions};
 use agl_packages::hash::Hash;
 use agl_packages::storage::Storage;
@@ -103,6 +104,41 @@ pub struct GameLock {
 
     /// agl-games sandbox settings applied to the game binary.
     pub sandbox: GameSandboxLock
+}
+
+/// Resolve relative path to absolute path.
+pub fn resolve_path(base: &str, path: &mut String) -> anyhow::Result<()> {
+    if is_remote(path) {
+        return Ok(());
+    }
+
+    anyhow::ensure!(!path.is_empty(), "invalid local path: {path}");
+
+    if Path::new(path).is_relative() {
+        let parent = Path::new(base).parent().context("missing source directory")?;
+        *path = parent.join(&*path).to_string_lossy().into_owned();
+    }
+
+    Ok(())
+}
+
+pub async fn read_manifest(url: &str, path: &Path) -> anyhow::Result<GameManifest> {
+    let bytes = tasks::fs::read(path).await?;
+    let json = serde_json::from_slice::<Json>(&bytes)
+        .context("failed to decode json file with game manifest")?;
+    let mut manifest = GameManifest::from_json(&json)
+        .context("failed to deserialize game manifest")?;
+
+    let images = &mut manifest.game.images;
+    resolve_path(url, &mut images.icon)?;
+    resolve_path(url, &mut images.poster)?;
+    resolve_path(url, &mut images.background)?;
+    for slide in &mut images.slides {
+        resolve_path(url, slide)?;
+    }
+    resolve_path(url, &mut manifest.package.url)?;
+
+    Ok(manifest)
 }
 
 impl GameLock {
@@ -261,9 +297,14 @@ impl GameLock {
         // Check if manifest is already downloaded or download it.
         let manifest_url = manifest_url.to_string();
 
-        let manifest_path = cache::get_path(&manifest_url);
+        let remote = is_remote(&manifest_url);
+        let manifest_path = if remote {
+            cache::get_path(&manifest_url)
+        } else {
+            PathBuf::from(&manifest_url)
+        };
 
-        if cache::is_expired(
+        if remote && cache::is_expired(
             &manifest_path,
             config.cache_game_manifests_duration
         ).await? {
@@ -282,13 +323,7 @@ impl GameLock {
         }
 
         // Read manifest file.
-        let manifest = tasks::fs::read(&manifest_path).await?;
-
-        let manifest = serde_json::from_slice::<Json>(&manifest)
-            .context("failed to decode json file with game manifest")?;
-
-        let manifest = GameManifest::from_json(&manifest)
-            .context("failed to deserialize game manifest")?;
+        let manifest = read_manifest(&manifest_url, &manifest_path).await?;
 
         // Install game package.
         let result = storage.install_packages(&downloader, [

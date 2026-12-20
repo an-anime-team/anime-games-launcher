@@ -21,6 +21,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value as Json;
 
+use agl_core::network::is_remote;
 use agl_core::network::downloader::{
     Downloader, DownloadOptions, DownloaderError
 };
@@ -236,6 +237,18 @@ impl Storage {
         downloader: &Downloader,
         urls: impl IntoIterator<Item = T>
     ) -> Result<Lock, InstallPackagesError> {
+        async fn fetch(downloader: &Downloader, url: &str, temp: &Path) -> Result<u64, DownloaderError> {
+            if !is_remote(url) && Path::new(url).is_absolute() {
+                return tasks::fs::copy(url, temp).await.map_err(DownloaderError::from);
+            }
+
+            downloader.download_with_options(url, temp, DownloadOptions {
+                continue_download: false,
+                on_update: None,
+                on_finish: None
+            }).wait().await
+        }
+
         /// Normalize given URL.
         #[inline]
         fn normalize_url(url: impl AsRef<str>) -> String {
@@ -348,15 +361,7 @@ impl Storage {
                         let mut last_error: Option<InstallPackagesError> = None;
 
                         for url in package_urls {
-                            match downloader.download_with_options(
-                                &url,
-                                &temp_path,
-                                DownloadOptions {
-                                    continue_download: false,
-                                    on_update: None,
-                                    on_finish: None
-                                }
-                            ).wait().await {
+                            match fetch(&downloader, &url, &temp_path).await {
                                 Ok(_) => return Ok(url),
                                 Err(error) => last_error = Some(error.into())
                             }
@@ -424,6 +429,8 @@ impl Storage {
                 let (parent_url, _) = fetched_url.rsplit_once('/')
                     .unwrap_or((fetched_url.as_str(), ""));
 
+                let local_package = !is_remote(&fetched_url);
+
                 // Update the package's info in the lock table.
                 let (_, mut inputs, mut outputs) = packages_lock_info.remove(&manifest_hash)
                     .unwrap_or_else(|| {
@@ -444,7 +451,9 @@ impl Storage {
                     let mut resource_urls = Vec::with_capacity(resource_info.uri.len());
 
                     for resource_url in &resource_info.uri {
-                        let mut resource_url = if resource_url.starts_with("http") {
+                        let mut resource_url = if resource_url.starts_with("http")
+                            || (local_package && Path::new(resource_url).is_absolute())
+                        {
                             resource_url.clone()
                         } else {
                             format!("{parent_url}/{resource_url}")
@@ -499,7 +508,9 @@ impl Storage {
                     let mut resource_urls = Vec::with_capacity(resource_info.uri.len());
 
                     for resource_url in &resource_info.uri {
-                        let mut resource_url = if resource_url.starts_with("http") {
+                        let mut resource_url = if resource_url.starts_with("http")
+                            || (local_package && Path::new(resource_url).is_absolute())
+                        {
                             resource_url.clone()
                         } else {
                             format!("{parent_url}/{resource_url}")
@@ -593,15 +604,7 @@ impl Storage {
                         let mut last_error: Option<InstallPackagesError> = None;
 
                         for url in resource_urls {
-                            match downloader.download_with_options(
-                                &url,
-                                &temp_path,
-                                DownloadOptions {
-                                    continue_download: false,
-                                    on_update: None,
-                                    on_finish: None
-                                }
-                            ).wait().await {
+                            match fetch(&downloader, &url, &temp_path).await {
                                 Ok(_) => {
                                     // Compare the actual content hash with
                                     // the expected one and skip this mirror

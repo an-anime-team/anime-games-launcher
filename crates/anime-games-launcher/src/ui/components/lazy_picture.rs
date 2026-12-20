@@ -21,6 +21,7 @@ use std::path::PathBuf;
 use adw::prelude::*;
 use relm4::prelude::*;
 
+use agl_core::network::is_remote;
 use agl_core::network::downloader::{Downloader, DownloadOptions};
 
 use crate::consts::APP_RESOURCE_PREFIX;
@@ -69,6 +70,17 @@ impl ImagePath {
         Self::Resource(format!("{APP_RESOURCE_PREFIX}/{}", path.as_ref()))
     }
 
+    fn lazy_load(url: String, fallback: &str) -> Self {
+        if !is_remote(&url) {
+            return Self::path(url);
+        }
+
+        Self::LazyLoad {
+            url,
+            lazy_path: format!(fallback)
+        }
+    }
+
     /// Create new lazy loaded image with vertical (card) default image.
     ///
     /// ```
@@ -76,10 +88,7 @@ impl ImagePath {
     /// ```
     #[inline]
     pub fn lazy_load_card(url: impl ToString) -> Self {
-        Self::LazyLoad {
-            url: url.to_string(),
-            lazy_path: format!("{APP_RESOURCE_PREFIX}/images/missing-card.png")
-        }
+        Self::lazy_load(url.to_string(), "{APP_RESOURCE_PREFIX}/images/missing-card.png")
     }
 
     /// Create new lazy loaded image with horizontal (background) default image.
@@ -89,10 +98,7 @@ impl ImagePath {
     /// ```
     #[inline]
     pub fn lazy_load_background(url: impl ToString) -> Self {
-        Self::LazyLoad {
-            url: url.to_string(),
-            lazy_path: format!("{APP_RESOURCE_PREFIX}/images/missing-background.png")
-        }
+        Self::lazy_load(url.to_string(), "{APP_RESOURCE_PREFIX}/images/missing-background.png")
     }
 }
 
