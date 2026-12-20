@@ -20,6 +20,7 @@ protobuf-api = ["dep:protox", "dep:prost-reflect"]
 torrent-api = ["dep:librqbit"]
 portal-api = ["dep:rfd"]
 secrets-api = ["dep:rusqlite"]
+wasm-api = ["dep:wasmtime"]
 
 default = [
     "tracing",
@@ -28,7 +29,8 @@ default = [
     "protobuf-api",
     "torrent-api",
     "portal-api",
-    "secrets-api"
+    "secrets-api",
+    "wasm-api"
 ]
 
 [dependencies.agl-core]
@@ -57,6 +59,27 @@ features = [
     "error-send"
 ]
 
+## Torrent API
+[dependencies.librqbit]
+version = "9.1"
+default-features = false
+features = ["rust-tls"]
+optional = true
+
+## WASM API
+[dependencies.wasmtime]
+version = "51"
+default-features = false
+features = [
+    "std",
+    "runtime",
+    "cranelift",
+    "component-model",
+    "component-model-async",
+    "wat"
+]
+optional = true
+
 [dependencies]
 agl-locale = { path = "../agl-locale" }
 
@@ -74,9 +97,6 @@ rusqlite = { version = "0.43", features = ["bundled"], optional = true }
 ## Protobuf API
 protox = { version = "0.10", optional = true }
 prost-reflect = { version = "0.16", optional = true }
-
-## Torrent API
-librqbit = { version = "9.1", features = ["rust-tls"], default-features = false, optional = true }
 
 ## Portal API
 rfd = { version = "0.18", optional = true }

@@ -52,6 +52,9 @@ pub mod portal_api;
 #[cfg(feature = "secrets-api")]
 pub mod secrets_api;
 
+#[cfg(feature = "wasm-api")]
+pub mod wasm_api;
+
 pub mod process_api;
 
 use crate::module::ModuleScope;
@@ -286,6 +289,9 @@ pub struct Api {
     #[cfg(feature = "secrets-api")]
     secrets_api: secrets_api::SecretsApi,
 
+    #[cfg(feature = "wasm-api")]
+    wasm_api: wasm_api::WasmApi,
+
     process_api: process_api::ProcessApi
 }
 
@@ -469,6 +475,9 @@ impl Api {
                 options.secrets_file
             )?,
 
+            #[cfg(feature = "wasm-api")]
+            wasm_api: wasm_api::WasmApi::new(options.lua.clone())?,
+
             process_api: process_api::ProcessApi::new(options.lua.clone())?,
 
             lua: options.lua
@@ -611,9 +620,16 @@ impl Api {
             env.raw_set("portal", self.portal_api.create_env(context)?)?;
         }
 
+        // Secrets API.
         #[cfg(feature = "secrets-api")]
         if scope.allow_secrets_api {
             env.raw_set("secrets", self.secrets_api.create_env(context)?)?;
+        }
+
+        // WASM API.
+        #[cfg(feature = "wasm-api")]
+        if scope.allow_wasm_api {
+            env.raw_set("wasm", self.wasm_api.create_env()?)?;
         }
 
         // Process API.

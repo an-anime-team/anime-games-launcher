@@ -16,6 +16,7 @@ protobuf-api = ["agl-runtime/protobuf-api"]
 torrent-api = ["agl-runtime/torrent-api"]
 portal-api = ["agl-runtime/portal-api", "dep:notify-rust"]
 secrets-api = ["agl-runtime/secrets-api"]
+wasm-api = ["agl-runtime/wasm-api"]
 
 default = [
     "mimalloc",
@@ -23,7 +24,8 @@ default = [
     "protobuf-api",
     "torrent-api",
     "portal-api",
-    "secrets-api"
+    "secrets-api",
+    "wasm-api"
 ]
 
 [dependencies.agl-core]

@@ -155,6 +155,14 @@ pub struct ModuleScope {
     #[cfg(feature = "secrets-api")]
     pub allow_secrets_api: bool,
 
+    /// Allow module to access WASM API.
+    ///
+    /// This API can be used to load wasm components and call its functions.
+    ///
+    /// Default: `true`.
+    #[cfg(feature = "wasm-api")]
+    pub allow_wasm_api: bool,
+
     /// Allow module to access process API.
     ///
     /// This API allows module to spawn and control new processes on the host
@@ -218,6 +226,9 @@ impl Default for ModuleScope {
             #[cfg(feature = "secrets-api")]
             allow_secrets_api: true,
 
+            #[cfg(feature = "wasm-api")]
+            allow_wasm_api: true,
+
             allow_process_api: false,
 
             sandbox_read_paths: vec![],
@@ -267,6 +278,10 @@ impl ModuleScope {
 
         #[cfg(feature = "secrets-api")] {
             api_scope["secrets"] = json!(self.allow_secrets_api);
+        }
+
+        #[cfg(feature = "wasm-api")] {
+            api_scope["wasm"] = json!(self.allow_wasm_api);
         }
 
         #[allow(unused_mut)]
@@ -355,6 +370,11 @@ impl ModuleScope {
             #[cfg(feature = "secrets-api")]
             if let Some(allow) = api.get("secrets").and_then(Json::as_bool) {
                 scope.allow_secrets_api = allow;
+            }
+
+            #[cfg(feature = "wasm-api")]
+            if let Some(allow) = api.get("wasm").and_then(Json::as_bool) {
+                scope.allow_wasm_api = allow;
             }
 
             if let Some(allow) = api.get("process").and_then(Json::as_bool) {

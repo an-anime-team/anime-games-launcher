@@ -307,6 +307,15 @@ struct CliModuleScope {
     #[arg(long)]
     pub secrets_api: Option<bool>,
 
+    /// Allow module to access WASM API.
+    ///
+    /// This API can be used to load wasm components and call its functions.
+    ///
+    /// Default: `true`.
+    #[cfg(feature = "wasm-api")]
+    #[arg(long)]
+    pub wasm_api: Option<bool>,
+
     /// Allow module to access process API.
     ///
     /// This API allows module to spawn and control new processes on the host
@@ -378,6 +387,9 @@ impl From<CliModuleScope> for ModuleScope {
 
             #[cfg(feature = "secrets-api")]
             allow_secrets_api: value.secrets_api.unwrap_or(true),
+
+            #[cfg(feature = "wasm-api")]
+            allow_wasm_api: value.wasm_api.unwrap_or(true),
 
             allow_process_api: value.process_api.unwrap_or(false),
 
