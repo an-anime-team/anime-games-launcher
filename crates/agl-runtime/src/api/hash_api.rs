@@ -39,7 +39,8 @@ pub struct HashApi {
     hash_hasher: LuaFunction,
     hash_write: LuaFunction,
     hash_finalize: LuaFunction,
-    hash_hmac: LuaFunction
+    hash_hmac: LuaFunction,
+    hash_hkdf: LuaFunction
 }
 
 impl HashApi {
@@ -191,6 +192,24 @@ impl HashApi {
                     .into_lua(lua)
             })?,
 
+            hash_hkdf: lua.create_function(move |lua: &Lua, (algorithm, ikm, info, output_len, salt): (LuaString, Bytes, Bytes, usize, Option<Bytes>)| {
+                let algorithm = HashAlgorithm::from_str(&algorithm.to_string_lossy())
+                    .map_err(LuaError::external)?;
+
+                let hkdf = agl_core::hashes::hkdf(
+                    algorithm,
+                    salt.as_ref().map(|salt| salt.as_slice()),
+                    &ikm,
+                    &info,
+                    output_len
+                ).ok_or_else(|| {
+                    LuaError::external("failed to calculate HKDF")
+                })?;
+
+                Bytes::new(hkdf)
+                    .into_lua(lua)
+            })?,
+
             lua
         })
     }
@@ -200,7 +219,7 @@ impl HashApi {
         &self,
         context: &ModuleContext
     ) -> Result<LuaTable, LuaError> {
-        let env = self.lua.create_table_with_capacity(0, 6)?;
+        let env = self.lua.create_table_with_capacity(0, 7)?;
 
         env.raw_set("digitize", &self.hash_digitize)?;
         env.raw_set("digitize_file", (self.hash_digitize_file)(&self.lua, context)?)?;
@@ -208,6 +227,7 @@ impl HashApi {
         env.raw_set("write", &self.hash_write)?;
         env.raw_set("finalize", &self.hash_finalize)?;
         env.raw_set("hmac", &self.hash_hmac)?;
+        env.raw_set("hkdf", &self.hash_hkdf)?;
 
         Ok(env)
     }

@@ -134,3 +134,38 @@ local token = hash.hmac("sha2-256", "Hello world", "my secret key")
 -- ce537005f1c8a005a8b37cf94be99c2a5177543daecdf65e1200a6bc73046fce
 print(str.encode("hex", token))
 ```
+
+## `hash.hkdf(algorithm: HashAlgorithm, ikm: Bytes, info: Bytes, output_len: number, [salt: Bytes]) -> Bytes`
+
+Derive key material using HKDF (RFC 5869).
+
+This function should be used to create crypto algorithms keys of desired
+length from high entropy variable length inputs.
+
+- `ikm`: input keying material, for example an ECDH shared secret.
+- `info`: application/context-specific info mixed into the expanded key;
+  may be empty.
+- `output_len`: desired length of the derived key in bytes. Must not exceed
+  `255 * digest_len`; zero returns an empty buffer.
+- `salt`: optional non-secret salt. If unset, defaults to a zeroed salt of
+  the digest length as specified by RFC 5869.
+
+```luau
+local alice_private = crypto.private_key("k256")
+local bob_public = crypto.public_key(crypto.private_key("k256"), "k256")
+
+-- Get raw bytes of shared secret.
+local shared_secret = crypto.shared_secret(alice_private, bob_public, "k256")
+
+-- Calculate proper key from raw bytes.
+shared_secret = hash.hkdf(
+    "blake3",              -- preferred hash function
+    shared_secret,         -- our high entropy input value
+    "my application info", -- can be empty table
+    32,                    -- final secret length in bytes
+    "my salt"              -- can be unset or nil
+)
+
+-- 752f372933a461e4bda6852fd6f13abade19820c5d55d5bc597576df786b8135
+print(str.encode("hex", shared_secret))
+```
