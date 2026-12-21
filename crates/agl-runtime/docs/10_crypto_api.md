@@ -39,12 +39,13 @@ algorithms and their variants.
 Following table contains list of `SignAlgorithm` enum values. Supported
 algorithms are provided by the `agl-core` library.
 
-| Algorithm    | URL                           |
-| ------------ | ----------------------------- |
-| `rsa-<bits>` | https://crates.io/crates/rsa  |
-| `p256`       | https://crates.io/crates/p256 |
-| `p384`       | https://crates.io/crates/p384 |
-| `k256`       | https://crates.io/crates/k256 |
+| Algorithm    | URL                                    |
+| ------------ | -------------------------------------- |
+| `rsa-<bits>` | https://crates.io/crates/rsa           |
+| `p256`       | https://crates.io/crates/p256          |
+| `p384`       | https://crates.io/crates/p384          |
+| `k256`       | https://crates.io/crates/k256          |
+| `ed25519`    | https://crates.io/crates/ed25519-dalek |
 
 Note that this is an overview. Refer to code to see actual list of supported
 algorithms and their variants.
@@ -143,8 +144,9 @@ dbg(alice_key == bob_key)
 Create digital signature for provided message. If key algorithm is not provided,
 then API will try to guess it.
 
-Message is treated as pre-hashed value, meaning this method will sign it without
-hashing. It's highly recommended to actually pre-hash your message.
+Message is treated as pre-hashed value unless selected signature algorithm
+enforces internal message hashing. It's highly recommended to actually pre-hash
+your message otherwise.
 
 Returned signature is detached from input message, meaning you will need to
 keep both to verify the signature.

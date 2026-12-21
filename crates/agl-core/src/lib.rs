@@ -121,6 +121,9 @@ pub mod export {
 
         #[cfg(feature = "crypto-ec-k256")]
         pub use k256;
+
+        #[cfg(feature = "crypto-ec-ed25519")]
+        pub use ed25519_dalek as ed25519;
     }
 
     #[cfg(feature = "compression")]

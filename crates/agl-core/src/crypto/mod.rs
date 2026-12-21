@@ -27,7 +27,8 @@ pub mod block_cipher;
     feature = "crypto-rsa",
     feature = "crypto-ec-p256",
     feature = "crypto-ec-p384",
-    feature = "crypto-ec-k256"
+    feature = "crypto-ec-k256",
+    feature = "crypto-ec-ed25519"
 ))]
 pub mod sign;
 

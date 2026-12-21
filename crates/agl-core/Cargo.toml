@@ -65,7 +65,8 @@ crypto-all = [
     "crypto-rsa",
     "crypto-ec-p256",
     "crypto-ec-p384",
-    "crypto-ec-k256"
+    "crypto-ec-k256",
+    "crypto-ec-ed25519"
 ]
 crypto-aes-gcm = ["crypto", "dep:aes-gcm"]
 crypto-aes-siv = ["crypto", "dep:aes-siv"]
@@ -74,6 +75,7 @@ crypto-rsa = ["crypto", "dep:rsa"]
 crypto-ec-p256 = ["crypto", "dep:p256"]
 crypto-ec-p384 = ["crypto", "dep:p384"]
 crypto-ec-k256 = ["crypto", "dep:k256"]
+crypto-ec-ed25519 = ["crypto", "dep:ed25519-dalek", "dep:curve25519-dalek"]
 
 compression = []
 compression-all = [
@@ -147,6 +149,8 @@ rsa = { version = "0.10", features = ["pkcs1v15"], optional = true }
 p256 = { version = "0.14", default-features = false, features = ["alloc", "arithmetic", "ecdsa", "ecdh", "pkcs8"], optional = true }
 p384 = { version = "0.14", default-features = false, features = ["alloc", "arithmetic", "ecdsa", "ecdh", "pkcs8"], optional = true }
 k256 = { version = "0.14", default-features = false, features = ["alloc", "arithmetic", "ecdsa", "ecdh", "pkcs8"], optional = true }
+ed25519-dalek = { version = "3.0", features = ["alloc", "pkcs8", "rand_core"], optional = true }
+curve25519-dalek = { version = "5", optional = true }
 
 # Compression
 lz4_flex = { version = "0.14", optional = true }

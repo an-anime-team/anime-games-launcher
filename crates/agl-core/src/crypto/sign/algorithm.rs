@@ -24,6 +24,7 @@ use std::str::FromStr;
 /// | P-256     | `p256`       |
 /// | P-384     | `p384`       |
 /// | K-256     | `k256`       |
+/// | Ed25519   | `ed25519`    |
 #[allow(non_camel_case_types)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SignAlgorithm {
@@ -37,7 +38,10 @@ pub enum SignAlgorithm {
     P384,
 
     #[cfg(feature = "crypto-ec-k256")]
-    K256
+    K256,
+
+    #[cfg(feature = "crypto-ec-ed25519")]
+    Ed25519
 }
 
 impl SignAlgorithm {
@@ -89,6 +93,9 @@ impl FromStr for SignAlgorithm {
             #[cfg(feature = "crypto-ec-k256")]
             "k256" | "secp256k1" => Ok(Self::K256),
 
+            #[cfg(feature = "crypto-ec-ed25519")]
+            "ed25519" => Ok(Self::Ed25519),
+
             _ => Err(format!("unsupported signature algorithm: {s}"))
         }
     }
@@ -108,7 +115,10 @@ impl std::fmt::Display for SignAlgorithm {
             Self::P384 => f.write_str("p384"),
 
             #[cfg(feature = "crypto-ec-k256")]
-            Self::K256 => f.write_str("k256")
+            Self::K256 => f.write_str("k256"),
+
+            #[cfg(feature = "crypto-ec-ed25519")]
+            Self::Ed25519 => f.write_str("ed25519")
         }
     }
 }

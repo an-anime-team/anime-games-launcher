@@ -30,7 +30,10 @@ pub enum SignPrivateKey {
     P384(p384::SecretKey),
 
     #[cfg(feature = "crypto-ec-k256")]
-    K256(k256::SecretKey)
+    K256(k256::SecretKey),
+
+    #[cfg(feature = "crypto-ec-ed25519")]
+    Ed25519(ed25519_dalek::SigningKey)
 }
 
 impl SignPrivateKey {
@@ -67,6 +70,11 @@ impl SignPrivateKey {
 
                 Self::K256(k256::SecretKey::generate_from_rng(rng))
             }
+
+            #[cfg(feature = "crypto-ec-ed25519")]
+            SignAlgorithm::Ed25519 => {
+                Self::Ed25519(ed25519_dalek::SigningKey::generate(rng))
+            }
         }
     }
 
@@ -82,7 +90,12 @@ impl SignPrivateKey {
             Self::P384(private_key) => SignPublicKey::P384(private_key.public_key()),
 
             #[cfg(feature = "crypto-ec-k256")]
-            Self::K256(private_key) => SignPublicKey::K256(private_key.public_key())
+            Self::K256(private_key) => SignPublicKey::K256(private_key.public_key()),
+
+            #[cfg(feature = "crypto-ec-ed25519")]
+            Self::Ed25519(private_key) => {
+                SignPublicKey::Ed25519(private_key.verifying_key())
+            }
         }
     }
 
@@ -119,6 +132,14 @@ impl SignPrivateKey {
                 key.to_pkcs8_der().ok()
                     .map(|key| key.as_bytes().into())
             }
+
+            #[cfg(feature = "crypto-ec-ed25519")]
+            Self::Ed25519(key) => {
+                use ed25519_dalek::pkcs8::EncodePrivateKey;
+
+                key.to_pkcs8_der().ok()
+                    .map(|key| key.as_bytes().into())
+            }
         }
     }
 
@@ -142,7 +163,10 @@ impl SignPrivateKey {
                 SignAlgorithm::P384,
 
                 #[cfg(feature = "crypto-ec-k256")]
-                SignAlgorithm::K256
+                SignAlgorithm::K256,
+
+                #[cfg(feature = "crypto-ec-ed25519")]
+                SignAlgorithm::Ed25519
             ]
         };
 
@@ -179,6 +203,14 @@ impl SignPrivateKey {
                     k256::SecretKey::from_pkcs8_der(bytes).ok()
                         .map(Self::K256)
                 }
+
+                #[cfg(feature = "crypto-ec-ed25519")]
+                SignAlgorithm::Ed25519 => {
+                    use ed25519_dalek::pkcs8::DecodePrivateKey;
+
+                    ed25519_dalek::SigningKey::from_pkcs8_der(bytes).ok()
+                        .map(Self::Ed25519)
+                }
             };
 
             if let Some(private_key) = private_key {
@@ -194,9 +226,9 @@ impl SignPrivateKey {
     /// Returned sign *does not contain the message* - you will need to manage
     /// it yourself.
     ///
-    /// Signature is created *without hashing input message*, meaning prehashed
-    /// input is assumed. It's always recommended to hash your message before
-    /// making a signature from it.
+    /// RSA and ECDSA sign provided bytes directly without hashing, meaning
+    /// prehashed input is assumed. Ed25519 uses its standard internal SHA-512
+    /// hashing over the input message.
     pub fn sign(&self, message: &[u8]) -> Option<Box<[u8]>> {
         match self {
             #[cfg(feature = "crypto-rsa")]
@@ -239,12 +271,20 @@ impl SignPrivateKey {
                 signing_key.sign_prehash(message).ok()
                     .map(|signature: Signature| signature.to_bytes().as_slice().into())
             }
+
+            #[cfg(feature = "crypto-ec-ed25519")]
+            Self::Ed25519(private_key) => {
+                use ed25519_dalek::Signer;
+
+                private_key.try_sign(message).ok()
+                    .map(|signature| signature.to_bytes().as_slice().into())
+            }
         }
     }
 
     /// Try to generate shared secret using current private key and provided
-    /// public key. Currently only elliptic curves are supported via ECDH
-    /// algorithm.
+    /// public key. Elliptic curves are supported via ECDH; Ed25519 keys are
+    /// converted to X25519 for the exchange. RSA keys are not supported.
     pub fn shared_secret(
         &self,
         public_key: &SignPublicKey
@@ -280,6 +320,17 @@ impl SignPrivateKey {
                 Some(shared_secret)
             }
 
+            #[cfg(feature = "crypto-ec-ed25519")]
+            (Self::Ed25519(private_key), SignPublicKey::Ed25519(public_key)) => {
+                let shared_secret = public_key.to_montgomery()
+                    .mul_clamped(private_key.to_scalar_bytes())
+                    .to_bytes()
+                    .to_vec()
+                    .into_boxed_slice();
+
+                Some(shared_secret)
+            }
+
             _ => None
         }
     }
@@ -297,7 +348,10 @@ pub enum SignPublicKey {
     P384(p384::PublicKey),
 
     #[cfg(feature = "crypto-ec-k256")]
-    K256(k256::PublicKey)
+    K256(k256::PublicKey),
+
+    #[cfg(feature = "crypto-ec-ed25519")]
+    Ed25519(ed25519_dalek::VerifyingKey)
 }
 
 impl SignPublicKey {
@@ -334,6 +388,14 @@ impl SignPublicKey {
                 key.to_public_key_der().ok()
                     .map(|key| key.as_bytes().into())
             }
+
+            #[cfg(feature = "crypto-ec-ed25519")]
+            Self::Ed25519(key) => {
+                use ed25519_dalek::pkcs8::EncodePublicKey;
+
+                key.to_public_key_der().ok()
+                    .map(|key| key.as_bytes().into())
+            }
         }
     }
 
@@ -357,7 +419,10 @@ impl SignPublicKey {
                 SignAlgorithm::P384,
 
                 #[cfg(feature = "crypto-ec-k256")]
-                SignAlgorithm::K256
+                SignAlgorithm::K256,
+
+                #[cfg(feature = "crypto-ec-ed25519")]
+                SignAlgorithm::Ed25519
             ]
         };
 
@@ -393,6 +458,14 @@ impl SignPublicKey {
 
                     k256::PublicKey::from_public_key_der(bytes).ok()
                         .map(Self::K256)
+                }
+
+                #[cfg(feature = "crypto-ec-ed25519")]
+                SignAlgorithm::Ed25519 => {
+                    use ed25519_dalek::pkcs8::DecodePublicKey;
+
+                    ed25519_dalek::VerifyingKey::from_public_key_der(bytes).ok()
+                        .map(Self::Ed25519)
                 }
             };
 
@@ -458,6 +531,17 @@ impl SignPublicKey {
                 VerifyingKey::from(public_key)
                     .verify_prehash(message, &signature)
                     .is_ok()
+            }
+
+            #[cfg(feature = "crypto-ec-ed25519")]
+            Self::Ed25519(public_key) => {
+                use ed25519_dalek::{Signature, Verifier};
+
+                let Ok(signature) = Signature::from_slice(sign) else {
+                    return false;
+                };
+
+                public_key.verify(message, &signature).is_ok()
             }
         }
     }
