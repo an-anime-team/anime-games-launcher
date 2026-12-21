@@ -123,3 +123,14 @@ hash.write(hasher, "World")
 print(str.encode("hex", hash.finalize(hasher)))
 print(str.encode("hex", hash.digitize("HelloWorld")))
 ```
+
+## `hash.hmac(algorithm: HashAlgorithm, key: Bytes, message: Bytes) -> Bytes`
+
+Calculate Hash-based Message Authentication Code (HMAC).
+
+```luau
+local token = hash.hmac("sha2-256", "Hello world", "my secret key")
+
+-- ce537005f1c8a005a8b37cf94be99c2a5177543daecdf65e1200a6bc73046fce
+print(str.encode("hex", token))
+```
