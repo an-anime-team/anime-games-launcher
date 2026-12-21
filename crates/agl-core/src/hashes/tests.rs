@@ -18,7 +18,7 @@
 
 use std::io::Write;
 
-use super::{HashAlgorithm, Hasher};
+use super::{HashAlgorithm, Hasher, hmac};
 
 #[allow(unused)]
 fn test(
@@ -479,4 +479,224 @@ fn blake3() -> std::io::Result<()> {
             136, 68, 2, 223, 68, 96, 100, 239, 125, 166, 66, 198, 21, 151, 17,
             178, 103]
     )
+}
+
+#[allow(unused)]
+fn test_hmac(
+    algorithm: HashAlgorithm,
+    key: &[u8],
+    message: &[u8],
+    expected: &str
+) {
+    let actual: String = hmac(algorithm, key, message)
+        .expect("hmac should succeed")
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+
+    assert_eq!(actual, expected);
+}
+
+#[cfg(feature = "hashes-md5")]
+#[test]
+#[inline]
+fn hmac_md5() {
+    test_hmac(
+        HashAlgorithm::Md5,
+        b"key",
+        b"The quick brown fox jumps over the lazy dog",
+        "80070713463e7749b90c2dc24911e275"
+    );
+}
+
+#[cfg(feature = "hashes-sha1")]
+#[test]
+#[inline]
+fn hmac_sha1() {
+    test_hmac(
+        HashAlgorithm::Sha1,
+        b"key",
+        b"The quick brown fox jumps over the lazy dog",
+        "de7c9b85b8b78aa6bc8a7a36f70a90701c9db4d9"
+    );
+}
+
+#[cfg(feature = "hashes-sha2")]
+#[test]
+#[inline]
+fn hmac_sha2() {
+    let message = b"The quick brown fox jumps over the lazy dog";
+
+    test_hmac(
+        HashAlgorithm::Sha2_224,
+        b"key",
+        message,
+        "88ff8b54675d39b8f72322e65ff945c52d96379988ada25639747e69"
+    );
+
+    test_hmac(
+        HashAlgorithm::Sha2_256,
+        b"key",
+        message,
+        "f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8"
+    );
+
+    test_hmac(
+        HashAlgorithm::Sha2_384,
+        b"key",
+        message,
+        "d7f4727e2c0b39ae0f1e40cc96f60242d5b7801841cea6fc592c5d3e1ae50700582a96cf35e1e554995fe4e03381c237"
+    );
+
+    test_hmac(
+        HashAlgorithm::Sha2_512,
+        b"key",
+        message,
+        "b42af09057bac1e2d41708e48a902e09b5ff7f12ab428a4fe86653c73dd248fb82f948a549f7b791a5b41915ee4d1ec3935357e4e2317250d0372afa2ebeeb3a"
+    );
+
+    test_hmac(
+        HashAlgorithm::Sha2_512_224,
+        b"key",
+        message,
+        "a1afb4f708cb63570639195121785ada3dc615989cc3c73f38e306a3"
+    );
+
+    test_hmac(
+        HashAlgorithm::Sha2_512_256,
+        b"key",
+        message,
+        "7fb65e03577da9151a1016e9c2e514d4d48842857f13927f348588173dca6d89"
+    );
+
+    let long_key = [0xaa; 131];
+    let long_message = b"Test Using Larger Than Block-Size Key - Hash Key First";
+
+    test_hmac(
+        HashAlgorithm::Sha2_256,
+        &long_key,
+        long_message,
+        "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54"
+    );
+
+    test_hmac(
+        HashAlgorithm::Sha2_512,
+        &long_key,
+        long_message,
+        "80b24263c7c1a3ebb71493c1dd7be8b49b46d1f41b4aeec1121b013783f8f3526b56d037e05f2598bd0fd2215d6a1e5295e64f73f63f0aec8b915a985d786598"
+    );
+}
+
+#[cfg(feature = "hashes-sha3")]
+#[test]
+#[inline]
+fn hmac_sha3() {
+    let message = b"The quick brown fox jumps over the lazy dog";
+
+    test_hmac(
+        HashAlgorithm::Sha3_224,
+        b"key",
+        message,
+        "ff6fa8447ce10fb1efdccfe62caf8b640fe46c4fb1007912bf85100f"
+    );
+
+    test_hmac(
+        HashAlgorithm::Sha3_256,
+        b"key",
+        message,
+        "8c6e0683409427f8931711b10ca92a506eb1fafa48fadd66d76126f47ac2c333"
+    );
+
+    test_hmac(
+        HashAlgorithm::Sha3_384,
+        b"key",
+        message,
+        "aa739ad9fcdf9be4a04f06680ade7a1bd1e01a0af64accb04366234cf9f6934a0f8589772f857681fcde8acc256091a2"
+    );
+
+    test_hmac(
+        HashAlgorithm::Sha3_512,
+        b"key",
+        message,
+        "237a35049c40b3ef5ddd960b3dc893d8284953b9a4756611b1b61bffcf53edd979f93547db714b06ef0a692062c609b70208ab8d4a280ceee40ed8100f293063"
+    );
+
+    let long_key = [0xaa; 131];
+    let long_message = b"Test Using Larger Than Block-Size Key - Hash Key First";
+
+    test_hmac(
+        HashAlgorithm::Sha3_256,
+        &long_key,
+        long_message,
+        "ed73a374b96c005235f948032f09674a58c0ce555cfc1f223b02356560312c3b"
+    );
+
+    test_hmac(
+        HashAlgorithm::Sha3_512,
+        &long_key,
+        long_message,
+        "00f751a9e50695b090ed6911a4b65524951cdc15a73a5d58bb55215ea2cd839ac79d2b44a39bafab27e83fde9e11f6340b11d991b1b91bf2eee7fc872426c3a4"
+    );
+}
+
+#[cfg(feature = "hashes-blake2")]
+#[test]
+#[inline]
+fn hmac_blake2() {
+    let message = b"The quick brown fox jumps over the lazy dog";
+
+    test_hmac(
+        HashAlgorithm::Blake2s_256,
+        b"key",
+        message,
+        "f93215bb90d4af4c3061cd932fb169fb8bb8a91d0b4022baea1271e1323cd9a0"
+    );
+
+    test_hmac(
+        HashAlgorithm::Blake2b_512,
+        b"key",
+        message,
+        "92294f92c0dfb9b00ec9ae8bd94d7e7d8a036b885a499f149dfe2fd2199394aaaf6b8894a1730cccb2cd050f9bcf5062a38b51b0dab33207f8ef35ae2c9df51b"
+    );
+
+    let long_key = [0xaa; 131];
+    let long_message = b"Test Using Larger Than Block-Size Key - Hash Key First";
+
+    test_hmac(
+        HashAlgorithm::Blake2s_256,
+        &long_key,
+        long_message,
+        "d23d79394f53d536a096e6514447eeaabb05ded01be32c1937da6a8f7103bc4e"
+    );
+
+    test_hmac(
+        HashAlgorithm::Blake2b_512,
+        &long_key,
+        long_message,
+        "a54b2943b2a20227d41ca46c0945af09bc1faefb2f49894c23aebc557fb79c4889dca74408dc865086667aedee4a3185c53a49c80b814c4c5813ea0c8b38a8f8"
+    );
+}
+
+#[cfg(feature = "hashes-blake3")]
+#[test]
+#[inline]
+fn hmac_blake3() {
+    let message = b"The quick brown fox jumps over the lazy dog";
+
+    test_hmac(
+        HashAlgorithm::Blake3,
+        b"key",
+        message,
+        "3742da5c89b7c0c376c0af2f211bd59f97aeaa282f21dccb0c0308b7703ac959"
+    );
+
+    let long_key = [0xaa; 131];
+    let long_message = b"Test Using Larger Than Block-Size Key - Hash Key First";
+
+    test_hmac(
+        HashAlgorithm::Blake3,
+        &long_key,
+        long_message,
+        "206553225c4716b9b4f6fc279d4d67d5a033e3b6520f2c0aad2d6f91ff06762a"
+    );
 }

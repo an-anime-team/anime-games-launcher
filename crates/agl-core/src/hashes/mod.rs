@@ -24,3 +24,39 @@ mod tests;
 
 pub use algorithm::HashAlgorithm;
 pub use hasher::Hasher;
+
+/// Calculate Hash-based Message Authentication Code (HMAC).
+pub fn hmac(
+    algorithm: impl Into<HashAlgorithm>,
+    key: &[u8],
+    message: &[u8]
+) -> Option<Box<[u8]>> {
+    let algorithm: HashAlgorithm = algorithm.into();
+    let block_size = algorithm.block_size();
+
+    let mut key = if key.len() > block_size {
+        Hasher::new(algorithm)
+            .hash(key).ok()?
+            .into_vec()
+    } else {
+        key.to_vec()
+    };
+
+    key.resize(block_size, 0);
+
+    let mut inner = Vec::with_capacity(block_size + message.len());
+
+    inner.extend(key.iter().map(|byte| byte ^ 0x36));
+    inner.extend_from_slice(message);
+
+    let inner_hash = Hasher::new(algorithm)
+        .hash(inner).ok()?;
+
+    let mut outer = Vec::with_capacity(block_size + inner_hash.len());
+
+    outer.extend(key.iter().map(|byte| byte ^ 0x5c));
+    outer.extend_from_slice(&inner_hash);
+
+    Hasher::new(algorithm)
+        .hash(outer).ok()
+}
