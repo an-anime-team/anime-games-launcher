@@ -33,6 +33,9 @@ pub mod archives;
 #[cfg(feature = "hashes")]
 pub mod hashes;
 
+#[cfg(feature = "crypto")]
+pub mod crypto;
+
 #[cfg(feature = "compression")]
 pub mod compression;
 
