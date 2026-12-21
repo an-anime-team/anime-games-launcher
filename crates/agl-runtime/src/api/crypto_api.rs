@@ -31,6 +31,7 @@ pub struct CryptoApi {
     crypto_decrypt: LuaFunction,
     crypto_private_key: LuaFunction,
     crypto_public_key: LuaFunction,
+    crypto_shared_secret: LuaFunction,
     crypto_sign: LuaFunction,
     crypto_verify: LuaFunction
 }
@@ -97,6 +98,34 @@ impl CryptoApi {
                     .into_lua(lua)
             })?,
 
+            crypto_shared_secret: lua.create_function(move |lua: &Lua, (private_key, public_key, algorithm): (Bytes, Bytes, Option<LuaString>)| {
+                let algorithm = algorithm.map(|algorithm| {
+                    SignAlgorithm::from_str(&algorithm.to_string_lossy())
+                        .map_err(LuaError::external)
+                }).transpose()?;
+
+                let private_key = SignPrivateKey::from_bytes(
+                    algorithm,
+                    &private_key
+                ).ok_or_else(|| {
+                    LuaError::external("failed to deserialize private key")
+                })?;
+
+                let public_key = SignPublicKey::from_bytes(
+                    algorithm,
+                    &public_key
+                ).ok_or_else(|| {
+                    LuaError::external("failed to deserialize private key")
+                })?;
+
+                match private_key.shared_secret(&public_key) {
+                    Some(shared_secret) => Bytes::new(shared_secret)
+                        .into_lua(lua),
+
+                    None => Ok(LuaValue::Nil)
+                }
+            })?,
+
             crypto_sign: lua.create_function(move |lua: &Lua, (private_key, message, algorithm): (Bytes, Bytes, Option<LuaString>)| {
                 let algorithm = algorithm.map(|algorithm| {
                     SignAlgorithm::from_str(&algorithm.to_string_lossy())
@@ -131,12 +160,13 @@ impl CryptoApi {
 
     /// Create new lua table with API functions.
     pub fn create_env(&self) -> Result<LuaTable, LuaError> {
-        let env = self.lua.create_table_with_capacity(0, 6)?;
+        let env = self.lua.create_table_with_capacity(0, 7)?;
 
         env.raw_set("encrypt", &self.crypto_encrypt)?;
         env.raw_set("decrypt", &self.crypto_decrypt)?;
         env.raw_set("private_key", &self.crypto_private_key)?;
         env.raw_set("public_key", &self.crypto_public_key)?;
+        env.raw_set("shared_secret", &self.crypto_shared_secret)?;
         env.raw_set("sign", &self.crypto_sign)?;
         env.raw_set("verify", &self.crypto_verify)?;
 

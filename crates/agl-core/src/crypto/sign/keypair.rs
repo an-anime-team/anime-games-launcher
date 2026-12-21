@@ -241,6 +241,48 @@ impl SignPrivateKey {
             }
         }
     }
+
+    /// Try to generate shared secret using current private key and provided
+    /// public key. Currently only elliptic curves are supported via ECDH
+    /// algorithm.
+    pub fn shared_secret(
+        &self,
+        public_key: &SignPublicKey
+    ) -> Option<Box<[u8]>> {
+        match (self, public_key) {
+            #[cfg(feature = "crypto-ec-p256")]
+            (Self::P256(private_key), SignPublicKey::P256(public_key)) => {
+                let shared_secret = private_key.diffie_hellman(public_key)
+                    .raw_secret_bytes()
+                    .to_vec()
+                    .into_boxed_slice();
+
+                Some(shared_secret)
+            }
+
+            #[cfg(feature = "crypto-ec-p384")]
+            (Self::P384(private_key), SignPublicKey::P384(public_key)) => {
+                let shared_secret = private_key.diffie_hellman(public_key)
+                    .raw_secret_bytes()
+                    .to_vec()
+                    .into_boxed_slice();
+
+                Some(shared_secret)
+            }
+
+            #[cfg(feature = "crypto-ec-k256")]
+            (Self::K256(private_key), SignPublicKey::K256(public_key)) => {
+                let shared_secret = private_key.diffie_hellman(public_key)
+                    .raw_secret_bytes()
+                    .to_vec()
+                    .into_boxed_slice();
+
+                Some(shared_secret)
+            }
+
+            _ => None
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -144,9 +144,9 @@ aes-gcm = { version = "0.11", optional = true }
 aes-siv = { version = "0.8", optional = true }
 aes-gcm-siv = { version = "0.12", optional = true }
 rsa = { version = "0.10", features = ["pkcs1v15"], optional = true }
-p256 = { version = "0.14", default-features = false, features = ["alloc", "arithmetic", "ecdsa", "pkcs8"], optional = true }
-p384 = { version = "0.14", default-features = false, features = ["alloc", "arithmetic", "ecdsa", "pkcs8"], optional = true }
-k256 = { version = "0.14", default-features = false, features = ["alloc", "arithmetic", "ecdsa", "pkcs8"], optional = true }
+p256 = { version = "0.14", default-features = false, features = ["alloc", "arithmetic", "ecdsa", "ecdh", "pkcs8"], optional = true }
+p384 = { version = "0.14", default-features = false, features = ["alloc", "arithmetic", "ecdsa", "ecdh", "pkcs8"], optional = true }
+k256 = { version = "0.14", default-features = false, features = ["alloc", "arithmetic", "ecdsa", "ecdh", "pkcs8"], optional = true }
 
 # Compression
 lz4_flex = { version = "0.14", optional = true }

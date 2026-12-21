@@ -5,14 +5,15 @@ downloading. Of course this achieves nothing but extra latency and CPU usage.
 This API provides generic methods to work with most common block ciphers and
 digital signatures.
 
-| Function             | Description                         |
-| -------------------- | ----------------------------------- |
-| `crypto.encrypt`     | Encrypt message using block cipher. |
-| `crypto.decrypt`     | Decrypt message using block cipher. |
-| `crypto.private_key` | Generate new private key.           |
-| `crypto.public_key`  | Export public key.                  |
-| `crypto.sign`        | Create new digital signature.       |
-| `crypto.verify`      | Verify digital signature.           |
+| Function               | Description                         |
+| ---------------------- | ----------------------------------- |
+| `crypto.encrypt`       | Encrypt message using block cipher. |
+| `crypto.decrypt`       | Decrypt message using block cipher. |
+| `crypto.private_key`   | Generate new private key.           |
+| `crypto.public_key`    | Export public key.                  |
+| `crypto.shared_secret` | Create shared secret from keys.     |
+| `crypto.sign`          | Create new digital signature.       |
+| `crypto.verify`        | Verify digital signature.           |
 
 ### Supported block cipher algorithms
 
@@ -110,6 +111,31 @@ local public_key = crypto.public_key(private_key, "k256")
 
 -- MFYwEAYHKoZIzj0CAQYFK4EEAAoDQgAERCqm6...
 print(str.encode("base64", public_key))
+```
+
+## `crypto.shared_secret(private_key: Bytes, public_key: Bytes, [algorithm: SignAlgorithm]) -> Bytes?`
+
+Try to generate shared secret from provided private and public keys. Currently
+only elliptic curves are supported via ECDH algorithm.
+
+If key algorithm is not provided, then API will try to guess it.
+
+If used signatures algorithm cannot be used to generate shared secrets, `nil`
+will be returned.
+
+```luau
+local alice_private = crypto.private_key("k256")
+local bob_private = crypto.private_key("k256")
+
+local alice_public = crypto.public_key(alice_private, "k256")
+local bob_public = crypto.public_key(bob_private, "k256")
+
+-- Generate shared secrets for Alice and Bob.
+local alice_key = hash.digitize("blake3", crypto.shared_secret(alice_private, bob_public))
+local bob_key = hash.digitize("blake3", crypto.shared_secret(bob_private, alice_public))
+
+-- true
+dbg(alice_key == bob_key)
 ```
 
 ## `crypto.sign(private_key: Bytes, message: Bytes, [algorithm: SignAlgorithm]) -> Bytes`
