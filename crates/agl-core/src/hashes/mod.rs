@@ -60,3 +60,57 @@ pub fn hmac(
     Hasher::new(algorithm)
         .hash(outer).ok()
 }
+
+/// Derive key material using HKDF (RFC 5869).
+///
+/// This function should be used to create crypto algorithms keys of desired
+/// length from high entropy variable length inputs.
+///
+/// - `salt`: optional non-secret salt. If `None`, defaults to a zeroed salt of
+///   the digest length as specified by RFC 5869.
+/// - `ikm`: input keying material, for example an ECDH shared secret.
+/// - `info`: application/context-specific info mixed into the expanded key;
+///   may be empty.
+/// - `output_len`: desired length of the derived key in bytes. Must not exceed
+///   `255 * digest_len`; zero returns an empty buffer.
+///
+/// Returns `None` if the request exceeds the maximum HKDF output length or if
+/// the underlying HMAC calculation fails.
+pub fn hkdf(
+    algorithm: impl Into<HashAlgorithm>,
+    salt: Option<&[u8]>,
+    ikm: &[u8],
+    info: &[u8],
+    output_len: usize
+) -> Option<Box<[u8]>> {
+    let algorithm: HashAlgorithm = algorithm.into();
+
+    let prk = hmac(algorithm, salt.unwrap_or(&[]), ikm)?;
+
+    let hash_len = prk.len();
+    let blocks = output_len.div_ceil(hash_len);
+
+    if blocks > 255 {
+        return None;
+    }
+
+    let mut output = Vec::with_capacity(output_len);
+    let mut block = Vec::new();
+
+    for counter in 1..=blocks {
+        let mut message = Vec::with_capacity(block.len() + info.len() + 1);
+
+        message.extend_from_slice(&block);
+        message.extend_from_slice(info);
+
+        message.push(counter as u8);
+
+        block = hmac(algorithm, &prk, &message)?.into_vec();
+
+        let take = (output_len - output.len()).min(block.len());
+
+        output.extend_from_slice(&block[..take]);
+    }
+
+    Some(output.into_boxed_slice())
+}
