@@ -46,6 +46,7 @@ pub struct FilesystemApi {
     fs_copy: LuaFunctionBuilder,
     fs_move: LuaFunctionBuilder,
     fs_remove: LuaFunctionBuilder,
+    fs_symlink: LuaFunctionBuilder,
     fs_open: LuaFunctionBuilder,
     fs_seek: LuaFunction,
     fs_seek_rel: LuaFunction,
@@ -411,6 +412,43 @@ impl FilesystemApi {
                             } else {
                                 fs::remove_file(path).await?;
                             }
+
+                            Ok(task_output(Ok(LuaValue::Nil)))
+                        });
+
+                        Promise::new(value)
+                            .into_lua(lua)
+                    })
+                })
+            },
+
+            fs_symlink: {
+                let api_context = api_context.clone();
+
+                Box::new(move |lua: &Lua, module_context: &ModuleContext| {
+                    let api_context = api_context.clone();
+                    let module_context = module_context.clone();
+
+                    lua.create_function(move |lua: &Lua, (mut path, link): (PathBuf, PathBuf)| {
+                        if path.is_relative() {
+                            path = module_context.module_dir.join(path);
+                        }
+
+                        path = normalize_path(path, false)
+                            .map_err(|err| {
+                                LuaError::external(format!("failed to normalize path: {err}"))
+                            })?;
+
+                        if !api_context.can_access_path(&path) {
+                            return Err(LuaError::external("this path cannot be accessed"));
+                        }
+
+                        if !module_context.can_write_path(&path) {
+                            return Err(LuaError::external("no path write permissions"));
+                        }
+
+                        let value = PromiseValue::from_future(async move {
+                            fs::symlink(link, path).await?;
 
                             Ok(task_output(Ok(LuaValue::Nil)))
                         });
@@ -1005,13 +1043,14 @@ impl FilesystemApi {
         &self,
         context: &ModuleContext
     ) -> Result<LuaTable, LuaError> {
-        let env = self.lua.create_table_with_capacity(0, 20)?;
+        let env = self.lua.create_table_with_capacity(0, 21)?;
 
         env.raw_set("exists", (self.fs_exists)(&self.lua, context)?)?;
         env.raw_set("metadata", (self.fs_metadata)(&self.lua, context)?)?;
         env.raw_set("copy", (self.fs_copy)(&self.lua, context)?)?;
         env.raw_set("move", (self.fs_move)(&self.lua, context)?)?;
         env.raw_set("remove", (self.fs_remove)(&self.lua, context)?)?;
+        env.raw_set("symlink", (self.fs_symlink)(&self.lua, context)?)?;
         env.raw_set("open", (self.fs_open)(&self.lua, context)?)?;
         env.raw_set("seek", &self.fs_seek)?;
         env.raw_set("seek_rel", &self.fs_seek_rel)?;
