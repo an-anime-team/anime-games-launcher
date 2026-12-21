@@ -26,10 +26,17 @@ algorithms are provided by the `agl-core` library.
 | `aes-192/gcm`     | https://crates.io/crates/aes-gcm     |
 | `aes-256/gcm`     | https://crates.io/crates/aes-gcm     |
 | `aes-128/siv`     | https://crates.io/crates/aes-siv     |
+| `aes-192/siv`     | https://crates.io/crates/aes-siv     |
 | `aes-256/siv`     | https://crates.io/crates/aes-siv     |
 | `aes-128/gcm-siv` | https://crates.io/crates/aes-gcm-siv |
 | `aes-192/gcm-siv` | https://crates.io/crates/aes-gcm-siv |
 | `aes-256/gcm-siv` | https://crates.io/crates/aes-gcm-siv |
+| `aes-128/cbc`     | https://crates.io/crates/cbc         |
+| `aes-192/cbc`     | https://crates.io/crates/cbc         |
+| `aes-256/cbc`     | https://crates.io/crates/cbc         |
+| `aes-128/ctr`     | https://crates.io/crates/ctr         |
+| `aes-192/ctr`     | https://crates.io/crates/ctr         |
+| `aes-256/ctr`     | https://crates.io/crates/ctr         |
 
 Note that this is an overview. Refer to code to see actual list of supported
 algorithms and their variants.

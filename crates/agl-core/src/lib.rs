@@ -110,6 +110,18 @@ pub mod export {
         #[cfg(feature = "crypto-aes-gcm-siv")]
         pub use aes_gcm_siv;
 
+        #[cfg(any(
+            feature = "crypto-aes-cbc",
+            feature = "crypto-aes-ctr"
+        ))]
+        pub use aes;
+
+        #[cfg(feature = "crypto-aes-cbc")]
+        pub use cbc;
+
+        #[cfg(feature = "crypto-aes-ctr")]
+        pub use ctr;
+
         #[cfg(feature = "crypto-rsa")]
         pub use rsa;
 

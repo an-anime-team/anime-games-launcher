@@ -100,6 +100,24 @@ pub fn encrypt(
         }
 
         #[cfg(feature = "crypto-aes-siv")]
+        BlockCipherAlgorithm::Aes192Siv => {
+            use aes_siv::{KeyInit, Key, Nonce};
+            use aes_siv::siv::CmacSiv;
+
+            let key = Key::<CmacSiv<aes::Aes192>>::from(get_fixed(key));
+
+            let nonce: Nonce = match nonce {
+                Some(nonce) => Nonce::from(get_fixed(nonce)),
+                None => Nonce::default()
+            };
+
+            let mut cipher = CmacSiv::<aes::Aes192>::new(&key);
+
+            cipher.encrypt([&[][..], nonce.as_slice()], data).ok()
+                .map(Box::from)
+        }
+
+        #[cfg(feature = "crypto-aes-siv")]
         BlockCipherAlgorithm::Aes256Siv => {
             use aes_siv::{KeyInit, Key, Nonce};
             use aes_siv::aead::Aead;
@@ -166,6 +184,120 @@ pub fn encrypt(
             aes_gcm_siv::Aes256GcmSiv::new(&key)
                 .encrypt(&nonce, data).ok()
                 .map(Box::from)
+        }
+
+        #[cfg(feature = "crypto-aes-cbc")]
+        BlockCipherAlgorithm::Aes128Cbc => {
+            use cbc::cipher::{KeyIvInit, BlockModeEncrypt};
+            use cbc::cipher::block_padding::Pkcs7;
+
+            let key = get_fixed::<16>(key);
+
+            let iv = match nonce {
+                Some(nonce) => get_fixed::<16>(nonce),
+                None => [0; 16]
+            };
+
+            Some(
+                cbc::Encryptor::<aes::Aes128>::new(&key.into(), &iv.into())
+                    .encrypt_padded_vec::<Pkcs7>(data)
+                    .into_boxed_slice()
+            )
+        }
+
+        #[cfg(feature = "crypto-aes-cbc")]
+        BlockCipherAlgorithm::Aes192Cbc => {
+            use cbc::cipher::{KeyIvInit, BlockModeEncrypt};
+            use cbc::cipher::block_padding::Pkcs7;
+
+            let key = get_fixed::<24>(key);
+
+            let iv = match nonce {
+                Some(nonce) => get_fixed::<16>(nonce),
+                None => [0; 16]
+            };
+
+            Some(
+                cbc::Encryptor::<aes::Aes192>::new(&key.into(), &iv.into())
+                    .encrypt_padded_vec::<Pkcs7>(data)
+                    .into_boxed_slice()
+            )
+        }
+
+        #[cfg(feature = "crypto-aes-cbc")]
+        BlockCipherAlgorithm::Aes256Cbc => {
+            use cbc::cipher::{KeyIvInit, BlockModeEncrypt};
+            use cbc::cipher::block_padding::Pkcs7;
+
+            let key = get_fixed::<32>(key);
+
+            let iv = match nonce {
+                Some(nonce) => get_fixed::<16>(nonce),
+                None => [0; 16]
+            };
+
+            Some(
+                cbc::Encryptor::<aes::Aes256>::new(&key.into(), &iv.into())
+                    .encrypt_padded_vec::<Pkcs7>(data)
+                    .into_boxed_slice()
+            )
+        }
+
+        #[cfg(feature = "crypto-aes-ctr")]
+        BlockCipherAlgorithm::Aes128Ctr => {
+            use ctr::cipher::{KeyIvInit, StreamCipher};
+
+            let key = get_fixed::<16>(key);
+
+            let iv = match nonce {
+                Some(nonce) => get_fixed::<16>(nonce),
+                None => [0; 16]
+            };
+
+            let mut data = data.to_vec();
+
+            ctr::Ctr128BE::<aes::Aes128>::new(&key.into(), &iv.into())
+                .apply_keystream(&mut data);
+
+            Some(data.into_boxed_slice())
+        }
+
+        #[cfg(feature = "crypto-aes-ctr")]
+        BlockCipherAlgorithm::Aes192Ctr => {
+            use ctr::cipher::{KeyIvInit, StreamCipher};
+
+            let key = get_fixed::<24>(key);
+
+            let iv = match nonce {
+                Some(nonce) => get_fixed::<16>(nonce),
+                None => [0; 16]
+            };
+
+            let mut data = data.to_vec();
+
+            ctr::Ctr128BE::<aes::Aes192>::new(&key.into(), &iv.into())
+                    .apply_keystream(&mut data);
+
+            Some(data.into_boxed_slice())
+        }
+
+        #[cfg(feature = "crypto-aes-ctr")]
+        BlockCipherAlgorithm::Aes256Ctr => {
+            use ctr::cipher::{KeyIvInit, StreamCipher};
+
+            let key = get_fixed::<32>(key);
+
+            let iv = match nonce {
+                Some(nonce) => get_fixed::<16>(nonce),
+                None => [0; 16]
+            };
+
+            let mut data = data.to_vec();
+
+            ctr::Ctr128BE::<aes::Aes256>::new(&key.into(), &iv.into())
+                    .apply_keystream(&mut data);
+
+            Some(data.into_boxed_slice())
         }
     }
 }
@@ -248,6 +380,24 @@ pub fn decrypt(
         }
 
         #[cfg(feature = "crypto-aes-siv")]
+        BlockCipherAlgorithm::Aes192Siv => {
+            use aes_siv::{KeyInit, Key, Nonce};
+            use aes_siv::siv::CmacSiv;
+
+            let key = Key::<CmacSiv<aes::Aes192>>::from(get_fixed(key));
+
+            let nonce: Nonce = match nonce {
+                Some(nonce) => Nonce::from(get_fixed(nonce)),
+                None => Nonce::default()
+            };
+
+            let mut cipher = CmacSiv::<aes::Aes192>::new(&key);
+
+            cipher.decrypt([&[][..], nonce.as_slice()], data).ok()
+                .map(Box::from)
+        }
+
+        #[cfg(feature = "crypto-aes-siv")]
         BlockCipherAlgorithm::Aes256Siv => {
             use aes_siv::{KeyInit, Key, Nonce};
             use aes_siv::aead::Aead;
@@ -315,5 +465,61 @@ pub fn decrypt(
                 .decrypt(&nonce, data).ok()
                 .map(Box::from)
         }
+
+        #[cfg(feature = "crypto-aes-cbc")]
+        BlockCipherAlgorithm::Aes128Cbc => {
+            use cbc::cipher::{KeyIvInit, BlockModeDecrypt};
+            use cbc::cipher::block_padding::Pkcs7;
+
+            let key = get_fixed::<16>(key);
+
+            let iv = match nonce {
+                Some(nonce) => get_fixed::<16>(nonce),
+                None => [0; 16]
+            };
+
+            cbc::Decryptor::<aes::Aes128>::new(&key.into(), &iv.into())
+                .decrypt_padded_vec::<Pkcs7>(data).ok()
+                .map(Vec::into_boxed_slice)
+        }
+
+        #[cfg(feature = "crypto-aes-cbc")]
+        BlockCipherAlgorithm::Aes192Cbc => {
+            use cbc::cipher::{KeyIvInit, BlockModeDecrypt};
+            use cbc::cipher::block_padding::Pkcs7;
+
+            let key = get_fixed::<24>(key);
+
+            let iv = match nonce {
+                Some(nonce) => get_fixed::<16>(nonce),
+                None => [0; 16]
+            };
+
+            cbc::Decryptor::<aes::Aes192>::new(&key.into(), &iv.into())
+                .decrypt_padded_vec::<Pkcs7>(data).ok()
+                .map(Vec::into_boxed_slice)
+        }
+
+        #[cfg(feature = "crypto-aes-cbc")]
+        BlockCipherAlgorithm::Aes256Cbc => {
+            use cbc::cipher::{KeyIvInit, BlockModeDecrypt};
+            use cbc::cipher::block_padding::Pkcs7;
+
+            let key = get_fixed::<32>(key);
+
+            let iv = match nonce {
+                Some(nonce) => get_fixed::<16>(nonce),
+                None => [0; 16]
+            };
+
+            cbc::Decryptor::<aes::Aes256>::new(&key.into(), &iv.into())
+                .decrypt_padded_vec::<Pkcs7>(data).ok()
+                .map(Vec::into_boxed_slice)
+        }
+
+        #[cfg(feature = "crypto-aes-ctr")]
+        BlockCipherAlgorithm::Aes128Ctr |
+        BlockCipherAlgorithm::Aes192Ctr |
+        BlockCipherAlgorithm::Aes256Ctr => encrypt(algorithm, data, key, nonce)
     }
 }

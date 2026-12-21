@@ -24,10 +24,17 @@ use std::str::FromStr;
 /// | AES    | 192 | GCM     | `aes-192/gcm`     |
 /// | AES    | 256 | GCM     | `aes-256/gcm`     |
 /// | AES    | 128 | SIV     | `aes-128/siv`     |
+/// | AES    | 192 | SIV     | `aes-192/siv`     |
 /// | AES    | 256 | SIV     | `aes-256/siv`     |
 /// | AES    | 128 | GCM-SIV | `aes-128/gcm-siv` |
 /// | AES    | 192 | GCM-SIV | `aes-192/gcm-siv` |
 /// | AES    | 256 | GCM-SIV | `aes-256/gcm-siv` |
+/// | AES    | 128 | CBC     | `aes-128/cbc`     |
+/// | AES    | 192 | CBC     | `aes-192/cbc`     |
+/// | AES    | 256 | CBC     | `aes-256/cbc`     |
+/// | AES    | 128 | CTR     | `aes-128/ctr`     |
+/// | AES    | 192 | CTR     | `aes-192/ctr`     |
+/// | AES    | 256 | CTR     | `aes-256/ctr`     |
 #[allow(non_camel_case_types)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BlockCipherAlgorithm {
@@ -44,6 +51,9 @@ pub enum BlockCipherAlgorithm {
     Aes128Siv,
 
     #[cfg(feature = "crypto-aes-siv")]
+    Aes192Siv,
+
+    #[cfg(feature = "crypto-aes-siv")]
     Aes256Siv,
 
     #[cfg(feature = "crypto-aes-gcm-siv")]
@@ -53,7 +63,25 @@ pub enum BlockCipherAlgorithm {
     Aes192GcmSiv,
 
     #[cfg(feature = "crypto-aes-gcm-siv")]
-    Aes256GcmSiv
+    Aes256GcmSiv,
+
+    #[cfg(feature = "crypto-aes-cbc")]
+    Aes128Cbc,
+
+    #[cfg(feature = "crypto-aes-cbc")]
+    Aes192Cbc,
+
+    #[cfg(feature = "crypto-aes-cbc")]
+    Aes256Cbc,
+
+    #[cfg(feature = "crypto-aes-ctr")]
+    Aes128Ctr,
+
+    #[cfg(feature = "crypto-aes-ctr")]
+    Aes192Ctr,
+
+    #[cfg(feature = "crypto-aes-ctr")]
+    Aes256Ctr
 }
 
 impl BlockCipherAlgorithm {
@@ -72,6 +100,9 @@ impl BlockCipherAlgorithm {
             Self::Aes128Siv => "aes-128/siv",
 
             #[cfg(feature = "crypto-aes-siv")]
+            Self::Aes192Siv => "aes-192/siv",
+
+            #[cfg(feature = "crypto-aes-siv")]
             Self::Aes256Siv => "aes-256/siv",
 
             #[cfg(feature = "crypto-aes-gcm-siv")]
@@ -81,7 +112,25 @@ impl BlockCipherAlgorithm {
             Self::Aes192GcmSiv => "aes-192/gcm-siv",
 
             #[cfg(feature = "crypto-aes-gcm-siv")]
-            Self::Aes256GcmSiv => "aes-256/gcm-siv"
+            Self::Aes256GcmSiv => "aes-256/gcm-siv",
+
+            #[cfg(feature = "crypto-aes-cbc")]
+            Self::Aes128Cbc => "aes-128/cbc",
+
+            #[cfg(feature = "crypto-aes-cbc")]
+            Self::Aes192Cbc => "aes-192/cbc",
+
+            #[cfg(feature = "crypto-aes-cbc")]
+            Self::Aes256Cbc => "aes-256/cbc",
+
+            #[cfg(feature = "crypto-aes-ctr")]
+            Self::Aes128Ctr => "aes-128/ctr",
+
+            #[cfg(feature = "crypto-aes-ctr")]
+            Self::Aes192Ctr => "aes-192/ctr",
+
+            #[cfg(feature = "crypto-aes-ctr")]
+            Self::Aes256Ctr => "aes-256/ctr"
         }
     }
 }
@@ -104,6 +153,9 @@ impl FromStr for BlockCipherAlgorithm {
             "aes-128/siv" => Ok(Self::Aes128Siv),
 
             #[cfg(feature = "crypto-aes-siv")]
+            "aes-192/siv" => Ok(Self::Aes192Siv),
+
+            #[cfg(feature = "crypto-aes-siv")]
             "aes-256/siv" => Ok(Self::Aes256Siv),
 
             #[cfg(feature = "crypto-aes-gcm-siv")]
@@ -114,6 +166,24 @@ impl FromStr for BlockCipherAlgorithm {
 
             #[cfg(feature = "crypto-aes-gcm-siv")]
             "aes-256/gcm-siv" => Ok(Self::Aes256GcmSiv),
+
+            #[cfg(feature = "crypto-aes-cbc")]
+            "aes-128/cbc" => Ok(Self::Aes128Cbc),
+
+            #[cfg(feature = "crypto-aes-cbc")]
+            "aes-192/cbc" => Ok(Self::Aes192Cbc),
+
+            #[cfg(feature = "crypto-aes-cbc")]
+            "aes-256/cbc" => Ok(Self::Aes256Cbc),
+
+            #[cfg(feature = "crypto-aes-ctr")]
+            "aes-128/ctr" => Ok(Self::Aes128Ctr),
+
+            #[cfg(feature = "crypto-aes-ctr")]
+            "aes-192/ctr" => Ok(Self::Aes192Ctr),
+
+            #[cfg(feature = "crypto-aes-ctr")]
+            "aes-256/ctr" => Ok(Self::Aes256Ctr),
 
             _ => Err(format!("unsupported block cipher algorithm: {s}"))
         }

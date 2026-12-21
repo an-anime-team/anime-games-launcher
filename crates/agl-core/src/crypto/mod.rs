@@ -19,7 +19,9 @@
 #[cfg(any(
     feature = "crypto-aes-gcm",
     feature = "crypto-aes-siv",
-    feature = "crypto-aes-gcm-siv"
+    feature = "crypto-aes-gcm-siv",
+    feature = "crypto-aes-cbc",
+    feature = "crypto-aes-ctr"
 ))]
 pub mod block_cipher;
 
