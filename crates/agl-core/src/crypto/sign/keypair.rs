@@ -122,43 +122,71 @@ impl SignPrivateKey {
         }
     }
 
+    /// Load private key from its bytes. If algorithm is not provided, it will
+    /// be guessed.
     pub fn from_bytes(
-        algorithm: SignAlgorithm,
+        algorithm: Option<SignAlgorithm>,
         bytes: &[u8]
     ) -> Option<Self> {
-        match algorithm {
-            #[cfg(feature = "crypto-rsa")]
-            SignAlgorithm::Rsa(_) => {
-                use rsa::pkcs8::DecodePrivateKey;
+        let algorithms = if let Some(algorithm) = algorithm {
+            vec![algorithm]
+        } else {
+            vec![
+                #[cfg(feature = "crypto-rsa")]
+                SignAlgorithm::Rsa(4096),
 
-                rsa::PrivateKey::from_pkcs8_der(bytes).ok()
-                    .map(|key| Self::Rsa(Box::new(key)))
-            }
+                #[cfg(feature = "crypto-ec-p256")]
+                SignAlgorithm::P256,
 
-            #[cfg(feature = "crypto-ec-p256")]
-            SignAlgorithm::P256 => {
-                use p256::pkcs8::DecodePrivateKey;
+                #[cfg(feature = "crypto-ec-p384")]
+                SignAlgorithm::P384,
 
-                p256::SecretKey::from_pkcs8_der(bytes).ok()
-                    .map(Self::P256)
-            }
+                #[cfg(feature = "crypto-ec-k256")]
+                SignAlgorithm::K256
+            ]
+        };
 
-            #[cfg(feature = "crypto-ec-p384")]
-            SignAlgorithm::P384 => {
-                use p384::pkcs8::DecodePrivateKey;
+        for algorithm in algorithms {
+            let private_key = match algorithm {
+                #[cfg(feature = "crypto-rsa")]
+                SignAlgorithm::Rsa(_) => {
+                    use rsa::pkcs8::DecodePrivateKey;
 
-                p384::SecretKey::from_pkcs8_der(bytes).ok()
-                    .map(Self::P384)
-            }
+                    rsa::PrivateKey::from_pkcs8_der(bytes).ok()
+                        .map(|key| Self::Rsa(Box::new(key)))
+                }
 
-            #[cfg(feature = "crypto-ec-k256")]
-            SignAlgorithm::K256 => {
-                use k256::pkcs8::DecodePrivateKey;
+                #[cfg(feature = "crypto-ec-p256")]
+                SignAlgorithm::P256 => {
+                    use p256::pkcs8::DecodePrivateKey;
 
-                k256::SecretKey::from_pkcs8_der(bytes).ok()
-                    .map(Self::K256)
+                    p256::SecretKey::from_pkcs8_der(bytes).ok()
+                        .map(Self::P256)
+                }
+
+                #[cfg(feature = "crypto-ec-p384")]
+                SignAlgorithm::P384 => {
+                    use p384::pkcs8::DecodePrivateKey;
+
+                    p384::SecretKey::from_pkcs8_der(bytes).ok()
+                        .map(Self::P384)
+                }
+
+                #[cfg(feature = "crypto-ec-k256")]
+                SignAlgorithm::K256 => {
+                    use k256::pkcs8::DecodePrivateKey;
+
+                    k256::SecretKey::from_pkcs8_der(bytes).ok()
+                        .map(Self::K256)
+                }
+            };
+
+            if let Some(private_key) = private_key {
+                return Some(private_key);
             }
         }
+
+        None
     }
 
     /// Sign provided message with underlying algorithm and private key.
@@ -267,43 +295,71 @@ impl SignPublicKey {
         }
     }
 
+    /// Load public key from its bytes. If algorithm is not provided, it will
+    /// be guessed.
     pub fn from_bytes(
-        algorithm: SignAlgorithm,
+        algorithm: Option<SignAlgorithm>,
         bytes: &[u8]
     ) -> Option<Self> {
-        match algorithm {
-            #[cfg(feature = "crypto-rsa")]
-            SignAlgorithm::Rsa(_) => {
-                use rsa::pkcs8::DecodePublicKey;
+        let algorithms = if let Some(algorithm) = algorithm {
+            vec![algorithm]
+        } else {
+            vec![
+                #[cfg(feature = "crypto-rsa")]
+                SignAlgorithm::Rsa(4096),
 
-                rsa::PublicKey::from_public_key_der(bytes).ok()
-                    .map(Self::Rsa)
-            }
+                #[cfg(feature = "crypto-ec-p256")]
+                SignAlgorithm::P256,
 
-            #[cfg(feature = "crypto-ec-p256")]
-            SignAlgorithm::P256 => {
-                use p256::pkcs8::DecodePublicKey;
+                #[cfg(feature = "crypto-ec-p384")]
+                SignAlgorithm::P384,
 
-                p256::PublicKey::from_public_key_der(bytes).ok()
-                    .map(Self::P256)
-            }
+                #[cfg(feature = "crypto-ec-k256")]
+                SignAlgorithm::K256
+            ]
+        };
 
-            #[cfg(feature = "crypto-ec-p384")]
-            SignAlgorithm::P384 => {
-                use p384::pkcs8::DecodePublicKey;
+        for algorithm in algorithms {
+            let public_key = match algorithm {
+                #[cfg(feature = "crypto-rsa")]
+                SignAlgorithm::Rsa(_) => {
+                    use rsa::pkcs8::DecodePublicKey;
 
-                p384::PublicKey::from_public_key_der(bytes).ok()
-                    .map(Self::P384)
-            }
+                    rsa::PublicKey::from_public_key_der(bytes).ok()
+                        .map(Self::Rsa)
+                }
 
-            #[cfg(feature = "crypto-ec-k256")]
-            SignAlgorithm::K256 => {
-                use k256::pkcs8::DecodePublicKey;
+                #[cfg(feature = "crypto-ec-p256")]
+                SignAlgorithm::P256 => {
+                    use p256::pkcs8::DecodePublicKey;
 
-                k256::PublicKey::from_public_key_der(bytes).ok()
-                    .map(Self::K256)
+                    p256::PublicKey::from_public_key_der(bytes).ok()
+                        .map(Self::P256)
+                }
+
+                #[cfg(feature = "crypto-ec-p384")]
+                SignAlgorithm::P384 => {
+                    use p384::pkcs8::DecodePublicKey;
+
+                    p384::PublicKey::from_public_key_der(bytes).ok()
+                        .map(Self::P384)
+                }
+
+                #[cfg(feature = "crypto-ec-k256")]
+                SignAlgorithm::K256 => {
+                    use k256::pkcs8::DecodePublicKey;
+
+                    k256::PublicKey::from_public_key_der(bytes).ok()
+                        .map(Self::K256)
+                }
+            };
+
+            if let Some(public_key) = public_key {
+                return Some(public_key);
             }
         }
+
+        None
     }
 
     /// Verify signature against provided prehashed message.

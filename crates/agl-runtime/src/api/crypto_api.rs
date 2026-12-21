@@ -19,6 +19,7 @@
 use std::str::FromStr;
 
 use agl_core::crypto::block_cipher::{BlockCipherAlgorithm, encrypt, decrypt};
+use agl_core::crypto::sign::{SignAlgorithm, SignPrivateKey, SignPublicKey};
 
 use super::bytes::Bytes;
 use super::*;
@@ -27,7 +28,11 @@ pub struct CryptoApi {
     lua: Lua,
 
     crypto_encrypt: LuaFunction,
-    crypto_decrypt: LuaFunction
+    crypto_decrypt: LuaFunction,
+    crypto_private_key: LuaFunction,
+    crypto_public_key: LuaFunction,
+    crypto_sign: LuaFunction,
+    crypto_verify: LuaFunction
 }
 
 impl CryptoApi {
@@ -55,16 +60,85 @@ impl CryptoApi {
                     .into_lua(lua)
             })?,
 
+            crypto_private_key: lua.create_function(move |lua: &Lua, algorithm: LuaString| {
+                let algorithm = SignAlgorithm::from_str(&algorithm.to_string_lossy())
+                    .map_err(LuaError::external)?;
+
+                let private_key = SignPrivateKey::rand(
+                    algorithm,
+                    &mut rand::rng()
+                );
+
+                let private_key = private_key.to_bytes()
+                    .ok_or_else(|| LuaError::external("failed to serialize private key"))?;
+
+                Bytes::new(private_key)
+                    .into_lua(lua)
+            })?,
+
+            crypto_public_key: lua.create_function(move |lua: &Lua, (private_key, algorithm): (Bytes, Option<LuaString>)| {
+                let algorithm = algorithm.map(|algorithm| {
+                    SignAlgorithm::from_str(&algorithm.to_string_lossy())
+                        .map_err(LuaError::external)
+                }).transpose()?;
+
+                let private_key = SignPrivateKey::from_bytes(
+                    algorithm,
+                    &private_key
+                ).ok_or_else(|| {
+                    LuaError::external("failed to deserialize private key")
+                })?;
+
+                let public_key = private_key.public_key()
+                    .to_bytes()
+                    .ok_or_else(|| LuaError::external("failed to serialize public key"))?;
+
+                Bytes::new(public_key)
+                    .into_lua(lua)
+            })?,
+
+            crypto_sign: lua.create_function(move |lua: &Lua, (private_key, message, algorithm): (Bytes, Bytes, Option<LuaString>)| {
+                let algorithm = algorithm.map(|algorithm| {
+                    SignAlgorithm::from_str(&algorithm.to_string_lossy())
+                        .map_err(LuaError::external)
+                }).transpose()?;
+
+                let private_key = SignPrivateKey::from_bytes(algorithm, &private_key)
+                    .ok_or_else(|| LuaError::external("invalid private key bytes"))?;
+
+                let sign = private_key.sign(&message)
+                    .ok_or_else(|| LuaError::external("failed to sign message"))?;
+
+                Bytes::new(sign)
+                    .into_lua(lua)
+            })?,
+
+            crypto_verify: lua.create_function(move |_lua: &Lua, (public_key, message, sign, algorithm): (Bytes, Bytes, Bytes, Option<LuaString>)| {
+                let algorithm = algorithm.map(|algorithm| {
+                    SignAlgorithm::from_str(&algorithm.to_string_lossy())
+                        .map_err(LuaError::external)
+                }).transpose()?;
+
+                let public_key = SignPublicKey::from_bytes(algorithm, &public_key)
+                    .ok_or_else(|| LuaError::external("invalid public key bytes"))?;
+
+                Ok(public_key.verify(&message, &sign))
+            })?,
+
             lua
         })
     }
 
     /// Create new lua table with API functions.
     pub fn create_env(&self) -> Result<LuaTable, LuaError> {
-        let env = self.lua.create_table_with_capacity(0, 2)?;
+        let env = self.lua.create_table_with_capacity(0, 6)?;
 
         env.raw_set("encrypt", &self.crypto_encrypt)?;
         env.raw_set("decrypt", &self.crypto_decrypt)?;
+        env.raw_set("private_key", &self.crypto_private_key)?;
+        env.raw_set("public_key", &self.crypto_public_key)?;
+        env.raw_set("sign", &self.crypto_sign)?;
+        env.raw_set("verify", &self.crypto_verify)?;
 
         Ok(env)
     }

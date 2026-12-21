@@ -5,10 +5,14 @@ downloading. Of course this achieves nothing but extra latency and CPU usage.
 This API provides generic methods to work with most common block ciphers and
 digital signatures.
 
-| Function         | Description                         |
-| ---------------- | ----------------------------------- |
-| `crypto.encrypt` | Encrypt message using block cipher. |
-| `crypto.decrypt` | Decrypt message using block cipher. |
+| Function             | Description                         |
+| -------------------- | ----------------------------------- |
+| `crypto.encrypt`     | Encrypt message using block cipher. |
+| `crypto.decrypt`     | Decrypt message using block cipher. |
+| `crypto.private_key` | Generate new private key.           |
+| `crypto.public_key`  | Export public key.                  |
+| `crypto.sign`        | Create new digital signature.       |
+| `crypto.verify`      | Verify digital signature.           |
 
 ### Supported block cipher algorithms
 
@@ -25,6 +29,21 @@ algorithms are provided by the `agl-core` library.
 | `aes-128/gcm-siv` | https://crates.io/crates/aes-gcm-siv |
 | `aes-192/gcm-siv` | https://crates.io/crates/aes-gcm-siv |
 | `aes-256/gcm-siv` | https://crates.io/crates/aes-gcm-siv |
+
+Note that this is an overview. Refer to code to see actual list of supported
+algorithms and their variants.
+
+### Supported digital signature algorithms
+
+Following table contains list of `SignAlgorithm` enum values. Supported
+algorithms are provided by the `agl-core` library.
+
+| Algorithm    | URL                           |
+| ------------ | ----------------------------- |
+| `rsa-<bits>` | https://crates.io/crates/rsa  |
+| `p256`       | https://crates.io/crates/p256 |
+| `p384`       | https://crates.io/crates/p384 |
+| `k256`       | https://crates.io/crates/k256 |
 
 Note that this is an overview. Refer to code to see actual list of supported
 algorithms and their variants.
@@ -66,4 +85,68 @@ local decrypted = crypto.decrypt("aes-192/gcm-siv", encrypted, "my key")
 
 -- "my message"
 print(str.from_bytes(decrypted))
+```
+
+## `crypto.private_key(algorithm: SignAlgorithm) -> Bytes`
+
+Generate new random private key for selected digital signature algorithm.
+
+```luau
+-- Generate new secp256k1 private key.
+local private_key = crypto.private_key("k256")
+
+-- MIGEAgEAMBAGByqGSM49AgEGBSuBBAAKBG0wa...
+print(str.encode("base64", private_key))
+```
+
+## `crypto.public_key(private_key: Bytes, [algorithm: SignAlgorithm]) -> Bytes`
+
+Export public key from existing private key. If key algorithm is not provided,
+then API will try to guess it.
+
+```luau
+local private_key = crypto.private_key("k256")
+local public_key = crypto.public_key(private_key, "k256")
+
+-- MFYwEAYHKoZIzj0CAQYFK4EEAAoDQgAERCqm6...
+print(str.encode("base64", public_key))
+```
+
+## `crypto.sign(private_key: Bytes, message: Bytes, [algorithm: SignAlgorithm]) -> Bytes`
+
+Create digital signature for provided message. If key algorithm is not provided,
+then API will try to guess it.
+
+Message is treated as pre-hashed value, meaning this method will sign it without
+hashing. It's highly recommended to actually pre-hash your message.
+
+Returned signature is detached from input message, meaning you will need to
+keep both to verify the signature.
+
+```luau
+-- Sign plaintext message to show that it's possible.
+local private_key = crypto.private_key("rsa-1024")
+local sign = crypto.sign(private_key, "hello")
+
+-- JYbN1i5ImgNnmrYR20xjBC1XqjlwYEnsMivvY...
+print(str.encode("base64", sign))
+```
+
+## `crypto.verify(public_key: Bytes, message: Bytes, sign: Bytes, [algorithm: SignAlgorithm]) -> boolean`
+
+Verify digital signature for provided message. If key algorithm is not provided,
+then API will try to guess it.
+
+Message is treated as pre-hashed value, meaning this method will sign it without
+hashing. It's highly recommended to actually pre-hash your message.
+
+```luau
+local private_key = crypto.private_key("p384")
+local public_key = crypto.public_key(private_key)
+
+local message = hash.digitize("sha3-256", "Hello world")
+local sign = crypto.sign(private_key, message)
+
+-- true
+dbg(crypto.verify(public_key, message, sign))
 ```
