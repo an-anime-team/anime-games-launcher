@@ -29,7 +29,8 @@ use super::bytes::Bytes;
 use super::task_api::{Promise, PromiseValue};
 use super::*;
 
-pub const HASHER_CHUNK_LEN: usize = 8192; // 8 KiB hasher writes
+// Read 64 KiB chunks from files because hashing is much faster than reading.
+pub const HASHER_CHUNK_SIZE: usize = 64 * 1024;
 
 pub struct HashApi {
     lua: Lua,
@@ -95,7 +96,7 @@ impl HashApi {
                             let mut file = BufReader::new(File::open(path).await?);
                             let mut hasher = Hasher::new(algorithm);
 
-                            let mut buf = [0; HASHER_CHUNK_LEN];
+                            let mut buf = [0; HASHER_CHUNK_SIZE];
 
                             loop {
                                 let n = file.read(&mut buf).await?;
