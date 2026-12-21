@@ -38,7 +38,8 @@ pub struct HashApi {
     hash_digitize_file: LuaFunctionBuilder,
     hash_hasher: LuaFunction,
     hash_write: LuaFunction,
-    hash_finalize: LuaFunction
+    hash_finalize: LuaFunction,
+    hash_hmac: LuaFunction
 }
 
 impl HashApi {
@@ -179,6 +180,17 @@ impl HashApi {
                 })?
             },
 
+            hash_hmac: lua.create_function(move |lua: &Lua, (algorithm, key, message): (LuaString, Bytes, Bytes)| {
+                let algorithm = HashAlgorithm::from_str(&algorithm.to_string_lossy())
+                    .map_err(LuaError::external)?;
+
+                let hmac = agl_core::hashes::hmac(algorithm, &key, &message)
+                    .ok_or_else(|| LuaError::external("failed to calculate HMAC"))?;
+
+                Bytes::new(hmac)
+                    .into_lua(lua)
+            })?,
+
             lua
         })
     }
@@ -188,13 +200,14 @@ impl HashApi {
         &self,
         context: &ModuleContext
     ) -> Result<LuaTable, LuaError> {
-        let env = self.lua.create_table_with_capacity(0, 5)?;
+        let env = self.lua.create_table_with_capacity(0, 6)?;
 
         env.raw_set("digitize", &self.hash_digitize)?;
         env.raw_set("digitize_file", (self.hash_digitize_file)(&self.lua, context)?)?;
         env.raw_set("hasher", &self.hash_hasher)?;
         env.raw_set("write", &self.hash_write)?;
         env.raw_set("finalize", &self.hash_finalize)?;
+        env.raw_set("hmac", &self.hash_hmac)?;
 
         Ok(env)
     }
