@@ -35,6 +35,7 @@ pub mod http_api;
 pub mod downloader_api;
 pub mod archive_api;
 pub mod hash_api;
+pub mod crypto_api;
 pub mod compression_api;
 
 #[cfg(feature = "sqlite-api")]
@@ -269,6 +270,7 @@ pub struct Api {
     downloader_api: downloader_api::DownloaderApi,
     archive_api: archive_api::ArchiveApi,
     hash_api: hash_api::HashApi,
+    crypto_api: crypto_api::CryptoApi,
     compression_api: compression_api::CompressionApi,
 
     #[cfg(feature = "sqlite-api")]
@@ -429,6 +431,8 @@ impl Api {
                 api_context.clone()
             )?,
 
+            crypto_api: crypto_api::CryptoApi::new(options.lua.clone())?,
+
             compression_api: compression_api::CompressionApi::new(
                 options.lua.clone()
             )?,
@@ -580,6 +584,11 @@ impl Api {
         // Hash API.
         if scope.allow_hash_api {
             env.raw_set("hash", self.hash_api.create_env(context)?)?;
+        }
+
+        // Crypto API.
+        if scope.allow_crypto_api {
+            env.raw_set("crypto", self.crypto_api.create_env()?)?;
         }
 
         // Compression API.

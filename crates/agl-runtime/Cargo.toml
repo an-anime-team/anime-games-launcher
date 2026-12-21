@@ -39,6 +39,7 @@ features = [
     "network-all",
     "archives-all",
     "hashes-all",
+    "crypto-all",
     "compression-all"
 ]
 

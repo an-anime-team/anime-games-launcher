@@ -32,6 +32,10 @@ default-features = false
 features = [
     "tasks",
     "network-all",
+    "archives-all",
+    "hashes-all",
+    "crypto-all",
+    "compression-all",
     "tracing"
 ]
 
