@@ -56,16 +56,24 @@ hashes-sha3 = ["hashes", "dep:sha3"]
 hashes-blake2 = ["hashes", "dep:blake2"]
 hashes-blake3 = ["hashes", "dep:blake3"]
 
-crypto = []
+crypto = ["dep:rand_core"]
 crypto-all = [
     "crypto",
     "crypto-aes-gcm",
     "crypto-aes-siv",
-    "crypto-aes-gcm-siv"
+    "crypto-aes-gcm-siv",
+    "crypto-rsa",
+    "crypto-ec-p256",
+    "crypto-ec-p384",
+    "crypto-ec-k256"
 ]
 crypto-aes-gcm = ["crypto", "dep:aes-gcm"]
 crypto-aes-siv = ["crypto", "dep:aes-siv"]
 crypto-aes-gcm-siv = ["crypto", "dep:aes-gcm-siv"]
+crypto-rsa = ["crypto", "dep:rsa"]
+crypto-ec-p256 = ["crypto", "dep:p256"]
+crypto-ec-p384 = ["crypto", "dep:p384"]
+crypto-ec-k256 = ["crypto", "dep:k256"]
 
 compression = []
 compression-all = [
@@ -131,9 +139,14 @@ blake2 = { version = "0.11", optional = true }
 blake3 = { version = "1.8", optional = true }
 
 # Crypto
+rand_core = { version = "0.10", optional = true }
 aes-gcm = { version = "0.11", optional = true }
 aes-siv = { version = "0.8", optional = true }
 aes-gcm-siv = { version = "0.12", optional = true }
+rsa = { version = "0.10", features = ["pkcs1v15"], optional = true }
+p256 = { version = "0.14", default-features = false, features = ["alloc", "arithmetic", "ecdsa", "pkcs8"], optional = true }
+p384 = { version = "0.14", default-features = false, features = ["alloc", "arithmetic", "ecdsa", "pkcs8"], optional = true }
+k256 = { version = "0.14", default-features = false, features = ["alloc", "arithmetic", "ecdsa", "pkcs8"], optional = true }
 
 # Compression
 lz4_flex = { version = "0.14", optional = true }

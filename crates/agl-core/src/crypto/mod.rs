@@ -16,7 +16,20 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+#[cfg(any(
+    feature = "crypto-aes-gcm",
+    feature = "crypto-aes-siv",
+    feature = "crypto-aes-gcm-siv"
+))]
 pub mod block_cipher;
+
+#[cfg(any(
+    feature = "crypto-rsa",
+    feature = "crypto-ec-p256",
+    feature = "crypto-ec-p384",
+    feature = "crypto-ec-k256"
+))]
+pub mod sign;
 
 pub fn get_fixed<const SIZE: usize>(seed: impl AsRef<[u8]>) -> [u8; SIZE] {
     let mut output = [0; SIZE];

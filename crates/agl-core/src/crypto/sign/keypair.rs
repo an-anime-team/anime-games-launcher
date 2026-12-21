@@ -1,0 +1,366 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// agl-core
+// Copyright (C) 2026  Nikita Podvirnyi <krypt0nn@dawn.wine>
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+use super::algorithm::SignAlgorithm;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SignPrivateKey {
+    #[cfg(feature = "crypto-rsa")]
+    Rsa(Box<rsa::PrivateKey>),
+
+    #[cfg(feature = "crypto-ec-p256")]
+    P256(p256::SecretKey),
+
+    #[cfg(feature = "crypto-ec-p384")]
+    P384(p384::SecretKey),
+
+    #[cfg(feature = "crypto-ec-k256")]
+    K256(k256::SecretKey)
+}
+
+impl SignPrivateKey {
+    pub fn rand<R: rand_core::CryptoRng>(
+        algorithm: SignAlgorithm,
+        rng: &mut R
+    ) -> Self {
+        match algorithm {
+            #[cfg(feature = "crypto-rsa")]
+            SignAlgorithm::Rsa(key_size) => {
+                let key = rsa::PrivateKey::new(rng, key_size)
+                    .expect("failed to generate RSA private key");
+
+                Self::Rsa(Box::new(key))
+            }
+
+            #[cfg(feature = "crypto-ec-p256")]
+            SignAlgorithm::P256 => {
+                use p256::elliptic_curve::Generate;
+
+                Self::P256(p256::SecretKey::generate_from_rng(rng))
+            }
+
+            #[cfg(feature = "crypto-ec-p384")]
+            SignAlgorithm::P384 => {
+                use p384::elliptic_curve::Generate;
+
+                Self::P384(p384::SecretKey::generate_from_rng(rng))
+            }
+
+            #[cfg(feature = "crypto-ec-k256")]
+            SignAlgorithm::K256 => {
+                use k256::elliptic_curve::Generate;
+
+                Self::K256(k256::SecretKey::generate_from_rng(rng))
+            }
+        }
+    }
+
+    pub fn public_key(&self) -> SignPublicKey {
+        match self {
+            #[cfg(feature = "crypto-rsa")]
+            Self::Rsa(private_key) => SignPublicKey::Rsa(private_key.to_public_key()),
+
+            #[cfg(feature = "crypto-ec-p256")]
+            Self::P256(private_key) => SignPublicKey::P256(private_key.public_key()),
+
+            #[cfg(feature = "crypto-ec-p384")]
+            Self::P384(private_key) => SignPublicKey::P384(private_key.public_key()),
+
+            #[cfg(feature = "crypto-ec-k256")]
+            Self::K256(private_key) => SignPublicKey::K256(private_key.public_key())
+        }
+    }
+
+    pub fn to_bytes(&self) -> Option<Box<[u8]>> {
+        match self {
+            #[cfg(feature = "crypto-rsa")]
+            Self::Rsa(key) => {
+                use rsa::pkcs8::EncodePrivateKey;
+
+                key.to_pkcs8_der().ok()
+                    .map(|key| key.as_bytes().into())
+            }
+
+            #[cfg(feature = "crypto-ec-p256")]
+            Self::P256(key) => {
+                use p256::pkcs8::EncodePrivateKey;
+
+                key.to_pkcs8_der().ok()
+                    .map(|key| key.as_bytes().into())
+            }
+
+            #[cfg(feature = "crypto-ec-p384")]
+            Self::P384(key) => {
+                use p384::pkcs8::EncodePrivateKey;
+
+                key.to_pkcs8_der().ok()
+                    .map(|key| key.as_bytes().into())
+            }
+
+            #[cfg(feature = "crypto-ec-k256")]
+            Self::K256(key) => {
+                use k256::pkcs8::EncodePrivateKey;
+
+                key.to_pkcs8_der().ok()
+                    .map(|key| key.as_bytes().into())
+            }
+        }
+    }
+
+    pub fn from_bytes(
+        algorithm: SignAlgorithm,
+        bytes: &[u8]
+    ) -> Option<Self> {
+        match algorithm {
+            #[cfg(feature = "crypto-rsa")]
+            SignAlgorithm::Rsa(_) => {
+                use rsa::pkcs8::DecodePrivateKey;
+
+                rsa::PrivateKey::from_pkcs8_der(bytes).ok()
+                    .map(|key| Self::Rsa(Box::new(key)))
+            }
+
+            #[cfg(feature = "crypto-ec-p256")]
+            SignAlgorithm::P256 => {
+                use p256::pkcs8::DecodePrivateKey;
+
+                p256::SecretKey::from_pkcs8_der(bytes).ok()
+                    .map(Self::P256)
+            }
+
+            #[cfg(feature = "crypto-ec-p384")]
+            SignAlgorithm::P384 => {
+                use p384::pkcs8::DecodePrivateKey;
+
+                p384::SecretKey::from_pkcs8_der(bytes).ok()
+                    .map(Self::P384)
+            }
+
+            #[cfg(feature = "crypto-ec-k256")]
+            SignAlgorithm::K256 => {
+                use k256::pkcs8::DecodePrivateKey;
+
+                k256::SecretKey::from_pkcs8_der(bytes).ok()
+                    .map(Self::K256)
+            }
+        }
+    }
+
+    /// Sign provided message with underlying algorithm and private key.
+    ///
+    /// Returned sign *does not contain the message* - you will need to manage
+    /// it yourself.
+    ///
+    /// Signature is created *without hashing input message*, meaning prehashed
+    /// input is assumed. It's always recommended to hash your message before
+    /// making a signature from it.
+    pub fn sign(&self, message: &[u8]) -> Option<Box<[u8]>> {
+        match self {
+            #[cfg(feature = "crypto-rsa")]
+            Self::Rsa(private_key) => {
+                use rsa::Pkcs1v15Sign;
+
+                private_key.sign(Pkcs1v15Sign::new_unprefixed(), message).ok()
+                    .map(Box::from)
+            }
+
+            #[cfg(feature = "crypto-ec-p256")]
+            Self::P256(private_key) => {
+                use p256::ecdsa::{Signature, SigningKey};
+                use p256::ecdsa::signature::hazmat::PrehashSigner;
+
+                let signing_key = SigningKey::from(private_key);
+
+                signing_key.sign_prehash(message).ok()
+                    .map(|signature: Signature| signature.to_bytes().as_slice().into())
+            }
+
+            #[cfg(feature = "crypto-ec-p384")]
+            Self::P384(private_key) => {
+                use p384::ecdsa::{Signature, SigningKey};
+                use p384::ecdsa::signature::hazmat::PrehashSigner;
+
+                let signing_key = SigningKey::from(private_key);
+
+                signing_key.sign_prehash(message).ok()
+                    .map(|signature: Signature| signature.to_bytes().as_slice().into())
+            }
+
+            #[cfg(feature = "crypto-ec-k256")]
+            Self::K256(private_key) => {
+                use k256::ecdsa::{Signature, SigningKey};
+                use k256::ecdsa::signature::hazmat::PrehashSigner;
+
+                let signing_key = SigningKey::from(private_key);
+
+                signing_key.sign_prehash(message).ok()
+                    .map(|signature: Signature| signature.to_bytes().as_slice().into())
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SignPublicKey {
+    #[cfg(feature = "crypto-rsa")]
+    Rsa(rsa::PublicKey),
+
+    #[cfg(feature = "crypto-ec-p256")]
+    P256(p256::PublicKey),
+
+    #[cfg(feature = "crypto-ec-p384")]
+    P384(p384::PublicKey),
+
+    #[cfg(feature = "crypto-ec-k256")]
+    K256(k256::PublicKey)
+}
+
+impl SignPublicKey {
+    pub fn to_bytes(&self) -> Option<Box<[u8]>> {
+        match self {
+            #[cfg(feature = "crypto-rsa")]
+            Self::Rsa(key) => {
+                use rsa::pkcs8::EncodePublicKey;
+
+                key.to_public_key_der().ok()
+                    .map(|key| key.as_bytes().into())
+            }
+
+            #[cfg(feature = "crypto-ec-p256")]
+            Self::P256(key) => {
+                use p256::pkcs8::EncodePublicKey;
+
+                key.to_public_key_der().ok()
+                    .map(|key| key.as_bytes().into())
+            }
+
+            #[cfg(feature = "crypto-ec-p384")]
+            Self::P384(key) => {
+                use p384::pkcs8::EncodePublicKey;
+
+                key.to_public_key_der().ok()
+                    .map(|key| key.as_bytes().into())
+            }
+
+            #[cfg(feature = "crypto-ec-k256")]
+            Self::K256(key) => {
+                use k256::pkcs8::EncodePublicKey;
+
+                key.to_public_key_der().ok()
+                    .map(|key| key.as_bytes().into())
+            }
+        }
+    }
+
+    pub fn from_bytes(
+        algorithm: SignAlgorithm,
+        bytes: &[u8]
+    ) -> Option<Self> {
+        match algorithm {
+            #[cfg(feature = "crypto-rsa")]
+            SignAlgorithm::Rsa(_) => {
+                use rsa::pkcs8::DecodePublicKey;
+
+                rsa::PublicKey::from_public_key_der(bytes).ok()
+                    .map(Self::Rsa)
+            }
+
+            #[cfg(feature = "crypto-ec-p256")]
+            SignAlgorithm::P256 => {
+                use p256::pkcs8::DecodePublicKey;
+
+                p256::PublicKey::from_public_key_der(bytes).ok()
+                    .map(Self::P256)
+            }
+
+            #[cfg(feature = "crypto-ec-p384")]
+            SignAlgorithm::P384 => {
+                use p384::pkcs8::DecodePublicKey;
+
+                p384::PublicKey::from_public_key_der(bytes).ok()
+                    .map(Self::P384)
+            }
+
+            #[cfg(feature = "crypto-ec-k256")]
+            SignAlgorithm::K256 => {
+                use k256::pkcs8::DecodePublicKey;
+
+                k256::PublicKey::from_public_key_der(bytes).ok()
+                    .map(Self::K256)
+            }
+        }
+    }
+
+    /// Verify signature against provided prehashed message.
+    pub fn verify(&self, message: &[u8], sign: &[u8]) -> bool {
+        match self {
+            #[cfg(feature = "crypto-rsa")]
+            Self::Rsa(public_key) => {
+                use rsa::Pkcs1v15Sign;
+
+                public_key.verify(
+                    Pkcs1v15Sign::new_unprefixed(),
+                    message,
+                    sign
+                ).is_ok()
+            }
+
+            #[cfg(feature = "crypto-ec-p256")]
+            Self::P256(public_key) => {
+                use p256::ecdsa::{Signature, VerifyingKey};
+                use p256::ecdsa::signature::hazmat::PrehashVerifier;
+
+                let Ok(signature) = Signature::from_slice(sign) else {
+                    return false;
+                };
+
+                VerifyingKey::from(public_key)
+                    .verify_prehash(message, &signature)
+                    .is_ok()
+            }
+
+            #[cfg(feature = "crypto-ec-p384")]
+            Self::P384(public_key) => {
+                use p384::ecdsa::{Signature, VerifyingKey};
+                use p384::ecdsa::signature::hazmat::PrehashVerifier;
+
+                let Ok(signature) = Signature::from_slice(sign) else {
+                    return false;
+                };
+
+                VerifyingKey::from(public_key)
+                    .verify_prehash(message, &signature)
+                    .is_ok()
+            }
+
+            #[cfg(feature = "crypto-ec-k256")]
+            Self::K256(public_key) => {
+                use k256::ecdsa::{Signature, VerifyingKey};
+                use k256::ecdsa::signature::hazmat::PrehashVerifier;
+
+                let Ok(signature) = Signature::from_slice(sign) else {
+                    return false;
+                };
+
+                VerifyingKey::from(public_key)
+                    .verify_prehash(message, &signature)
+                    .is_ok()
+            }
+        }
+    }
+}
