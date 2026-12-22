@@ -57,6 +57,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `hash.digitize_file` runtime API now reads files in 64 KiB chunks instead of
   8 KiB.
 
+### Removed
+
+- Removed shake hash support from sha3 hashes family.
+
 ## [v2.3.1] - 09.12.2026
 
 ### Added
