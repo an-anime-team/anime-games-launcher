@@ -284,6 +284,8 @@
                             type = lib.types.package;
 
                             default = self.packages.${pkgs.stdenv.hostPlatform.system}.anime-games-launcher.override {
+                                inherit (pkgs) steam-run;
+
                                 sqliteSupport = cfg.api.sqlite;
                                 protobufSupport = cfg.api.protobuf;
                                 torrentSupport = cfg.api.torrent;
