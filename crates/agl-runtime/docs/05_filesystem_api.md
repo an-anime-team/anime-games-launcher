@@ -115,14 +115,14 @@ fs.remove("my_folder"):await()
 fs.remove("my_symlink"):await()
 ```
 
-## `fs.symlink(path: string, link: string) -> Promise<void>`
+## `fs.symlink(link: string, path: string) -> Promise<void>`
 
 Create new filesystem entry under `path` that will link to another entry under
 `link` path.
 
 ```luau
 fs.write_file("original.txt", "Hello world"):await()
-fs.symlink("link.txt", "original.txt"):await()
+fs.symlink("original.txt", "link.txt"):await()
 ```
 
 ## `fs.open(path: string, [options: Options]) -> number`

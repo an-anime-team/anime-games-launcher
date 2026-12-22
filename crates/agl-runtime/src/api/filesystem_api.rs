@@ -429,43 +429,43 @@ impl FilesystemApi {
                     let api_context = api_context.clone();
                     let module_context = module_context.clone();
 
-                    lua.create_function(move |lua: &Lua, (mut path, mut link): (PathBuf, PathBuf)| {
-                        if path.is_relative() {
-                            path = module_context.module_dir.join(path);
-                        }
-
+                    lua.create_function(move |lua: &Lua, (mut link, mut path): (PathBuf, PathBuf)| {
                         if link.is_relative() {
                             link = module_context.module_dir.join(link);
                         }
 
-                        path = normalize_path(path, false)
-                            .map_err(|err| {
-                                LuaError::external(format!("failed to normalize path: {err}"))
-                            })?;
+                        if path.is_relative() {
+                            path = module_context.module_dir.join(path);
+                        }
 
                         link = normalize_path(link, false)
                             .map_err(|err| {
                                 LuaError::external(format!("failed to normalize link path: {err}"))
                             })?;
 
-                        if !api_context.can_access_path(&path) {
-                            return Err(LuaError::external("path cannot be accessed"));
-                        }
+                        path = normalize_path(path, false)
+                            .map_err(|err| {
+                                LuaError::external(format!("failed to normalize path: {err}"))
+                            })?;
 
                         if !api_context.can_access_path(&link) {
                             return Err(LuaError::external("link path cannot be accessed"));
                         }
 
-                        if !module_context.can_write_path(&path) {
-                            return Err(LuaError::external("no path write permissions"));
+                        if !api_context.can_access_path(&path) {
+                            return Err(LuaError::external("path cannot be accessed"));
                         }
 
                         if !module_context.can_read_path(&link) {
                             return Err(LuaError::external("no link path read permissions"));
                         }
 
+                        if !module_context.can_write_path(&path) {
+                            return Err(LuaError::external("no path write permissions"));
+                        }
+
                         let value = PromiseValue::from_future(async move {
-                            fs::symlink(link, path).await?;
+                            fs::symlink(path, link).await?;
 
                             Ok(task_output(Ok(LuaValue::Nil)))
                         });
