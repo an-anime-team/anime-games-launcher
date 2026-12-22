@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added `fs.symlink` runtime API to create symbolic links.
 - Added `none` value for `general.network.proxy` config option to explicitly
   disable all proxies, including system proxy.
+- Added native tar archives support for some compressions algorithms.
 
 ### Fixed
 
