@@ -56,7 +56,7 @@ fn filter_lua_value(value: LuaValue) -> Result<LuaValue, LuaError> {
 #[allow(clippy::large_enum_variant)]
 enum StringEncoding {
     Base16,
-    Base32(base32::Alphabet),
+    Base32(base32::Encoding),
     Base32Nix,
     Base64(base64::engine::GeneralPurpose),
     Urlencode,
@@ -84,7 +84,7 @@ impl StringEncoding {
             Self::Base32(alphabet) => {
                 let value = Bytes::from_lua(value, lua)?;
 
-                lua.create_string(base32::encode(*alphabet, value.as_slice()))
+                lua.create_string(alphabet.encode(value.as_slice()))
             }
 
             Self::Base32Nix => {
@@ -163,8 +163,10 @@ impl StringEncoding {
                 let string = string.to_string_lossy()
                     .to_string();
 
-                let value = base32::decode(*alphabet, &string)
-                    .ok_or_else(|| LuaError::external("invalid base32 string"))?;
+                let value = alphabet.decode(&string)
+                    .map_err(|err| {
+                        LuaError::external(format!("invalid base32 string: {err}"))
+                    })?;
 
                 Bytes::new(value.into_boxed_slice())
                     .into_lua(lua)
@@ -240,19 +242,19 @@ impl FromStr for StringEncoding {
 
             // Base32
             "base32" | "base32/pad" => {
-                Ok(Self::Base32(base32::Alphabet::Rfc4648Lower { padding: true }))
+                Ok(Self::Base32(base32::RFC4648_LOWER))
             }
 
             "base32/nopad" => {
-                Ok(Self::Base32(base32::Alphabet::Rfc4648Lower { padding: false }))
+                Ok(Self::Base32(base32::RFC4648_LOWER_NOPAD))
             }
 
             "base32/hex-pad" => {
-                Ok(Self::Base32(base32::Alphabet::Rfc4648HexLower { padding: true }))
+                Ok(Self::Base32(base32::RFC4648_HEX_LOWER))
             }
 
             "base32/hex-nopad" => {
-                Ok(Self::Base32(base32::Alphabet::Rfc4648HexLower { padding: false }))
+                Ok(Self::Base32(base32::RFC4648_HEX_LOWER_NOPAD))
             }
 
             // nix-base32

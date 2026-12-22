@@ -21,11 +21,7 @@ use std::path::PathBuf;
 use std::fs::File;
 use std::io::Read;
 
-use base32::Alphabet;
-
-const ALPHABET: Alphabet = Alphabet::Rfc4648HexLower {
-    padding: false
-};
+const ALPHABET: base32::Encoding = base32::RFC4648_HEX_LOWER_NOPAD;
 
 /// Standard `agl-packages` hash format type.
 #[derive(Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -132,7 +128,7 @@ impl Hash {
     /// Try to decode a hash from the given nix-base32 string.
     pub fn from_base32(str: impl AsRef<str>) -> Option<Self> {
         nix_base32::from_nix_base32(str.as_ref())
-            .or_else(|| base32::decode(ALPHABET, str.as_ref()))
+            .or_else(|| ALPHABET.decode(str.as_ref()).ok())
             .map(|buf| {
                 let mut hash = [0; Self::SIZE];
 
