@@ -74,7 +74,7 @@ dependencies = [
 
 [[package]]
 name = "agl-core"
-version = "0.1.5"
+version = "0.2.0"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -134,7 +134,7 @@ dependencies = [
 
 [[package]]
 name = "agl-packages"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "agl-core",
  "base32",
@@ -148,7 +148,7 @@ dependencies = [
 
 [[package]]
 name = "agl-runtime"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "agl-core",
  "agl-locale",
@@ -217,7 +217,7 @@ dependencies = [
 
 [[package]]
 name = "anime-games-launcher"
-version = "2.3.1"
+version = "2.4.0"
 dependencies = [
  "agl-core",
  "agl-games",
@@ -241,7 +241,7 @@ dependencies = [
 
 [[package]]
 name = "anirun"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "agl-core",
  "agl-locale",

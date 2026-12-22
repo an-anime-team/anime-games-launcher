@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v2.4.0] - 22.12.2026
+
 ### Added
 
 - Added Crypto API to the runtime with block cipher encryption/decryption
@@ -19,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added `fs.symlink` runtime API to create symbolic links.
 - Added `none` value for `general.network.proxy` config option to explicitly
   disable all proxies, including system proxy.
-- Added native tar archives support for some compressions algorithms.
+- Added native tar archives support for some compression algorithms.
 
 ### Fixed
 
@@ -477,7 +479,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <br>
 
-[unreleased]: https://github.com/an-anime-team/anime-games-launcher/compare/v2.3.1...next
+[unreleased]: https://github.com/an-anime-team/anime-games-launcher/compare/v2.4.0...next
+[v2.4.0]: https://github.com/an-anime-team/anime-games-launcher/compare/v2.3.1...v2.4.0
 [v2.3.1]: https://github.com/an-anime-team/anime-games-launcher/compare/v2.3.0...v2.3.1
 [v2.3.0]: https://github.com/an-anime-team/anime-games-launcher/compare/v2.2.1...v2.3.0
 [v2.2.1]: https://github.com/an-anime-team/anime-games-launcher/compare/v2.2.0...v2.2.1

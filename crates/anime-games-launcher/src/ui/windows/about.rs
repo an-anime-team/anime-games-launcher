@@ -99,17 +99,37 @@ impl SimpleAsyncComponent for AboutWindow {
                 <p>Added</p>
 
                 <ul>
-                    <li>Allow users to alias host environment variables inside of game sandbox using "$VAR_NAME" syntax (e.g., "HOME=$HOME").</li>
+                    <li>Added crypto API to the runtime with block cipher encryption/decryption and digital signatures support.</li>
+                    <li>Added HMAC and HKDF support in hashes API.</li>
+                    <li>Added symbolic links creation support in filesystem API.</li>
+                    <li>Support "none" launcher proxy value to explicitly disable system proxy usage.</li>
+                    <li>Added native tar archives support for some compression algorithms.</li>
                 </ul>
 
                 <p>Fixed</p>
 
                 <ul>
-                    <li>Mount "/dev/ntsync", "/dev/nvidia0" and other proprietary nvidia driver devices in bwrap sandbox.</li>
-                    <li>Do not create empty files in agl-runtime's Downloader struct before making HTTP request.</li>
-                    <li>Do not lazy load broken zero bytes images in launcher UI.</li>
-                    <li>Add missing "--unshare-X" flags for bwrap sandbox.</li>
-                    <li>Preserve game's CWD inside of bwrap sandbox.</li>
+                    <li>Fixed "Promise.finished" returning inverted value.</li>
+                    <li>Fixed path normalization and permission checks in the runtime.</li>
+                    <li>Fixed several filesystem API bugs.</li>
+                    <li>Fixed archive API extracting while holding the handle lock.</li>
+                    <li>Fixed downloader API holding task locks during callbacks/waiting.</li>
+                    <li>Fixed "str.decode" rejecting unpadded input for base64 nopad variants.</li>
+                    <li>Fixed process API not reaping child processes after "process.kill".</li>
+                    <li>Fixed read operations on "Bytes" object.</li>
+                    <li>Fixed game settings toggle groups shrinking in the launcher UI.</li>
+                </ul>
+
+                <p>Changed</p>
+
+                <ul>
+                    <li>"hash.digitize_file" runtime API now reads files in 64 KiB chunks instead of 8 KiB.</li>
+                </ul>
+
+                <p>Removed</p>
+
+                <ul>
+                    <li>Removed shake hash support from sha3 hashes family.</li>
                 </ul>
             "#
         }
