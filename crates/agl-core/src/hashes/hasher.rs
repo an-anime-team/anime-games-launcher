@@ -78,12 +78,6 @@ pub enum Hasher {
     Sha2_512_256(sha2::Sha512_256),
 
     #[cfg(feature = "hashes-sha3")]
-    Shake_128(sha3::Shake128),
-
-    #[cfg(feature = "hashes-sha3")]
-    Shake_256(sha3::Shake256),
-
-    #[cfg(feature = "hashes-sha3")]
     Keccak_224(sha3::Keccak224),
 
     #[cfg(feature = "hashes-sha3")]
@@ -269,12 +263,6 @@ impl Hasher {
 
             #[cfg(feature = "hashes-sha2")]
             HashAlgorithm::Sha2_512_256 => Self::Sha2_512_256(Default::default()),
-
-            #[cfg(feature = "hashes-sha3")]
-            HashAlgorithm::Shake_128 => Self::Shake_128(Default::default()),
-
-            #[cfg(feature = "hashes-sha3")]
-            HashAlgorithm::Shake_256 => Self::Shake_256(Default::default()),
 
             #[cfg(feature = "hashes-sha3")]
             HashAlgorithm::Keccak_224 => Self::Keccak_224(Default::default()),
@@ -638,28 +626,6 @@ impl Hasher {
             }
 
             #[cfg(feature = "hashes-sha3")]
-            HashAlgorithm::Shake_128 => {
-                use sha3::digest::Update;
-
-                let mut hasher = sha3::Shake128::default();
-
-                hasher.update(seed.as_ref());
-
-                Self::Shake_128(hasher)
-            }
-
-            #[cfg(feature = "hashes-sha3")]
-            HashAlgorithm::Shake_256 => {
-                use sha3::digest::Update;
-
-                let mut hasher = sha3::Shake256::default();
-
-                hasher.update(seed.as_ref());
-
-                Self::Shake_256(hasher)
-            }
-
-            #[cfg(feature = "hashes-sha3")]
             HashAlgorithm::Keccak_224 => {
                 use sha3::Digest;
 
@@ -850,12 +816,6 @@ impl Hasher {
 
             #[cfg(feature = "hashes-sha2")]
             Self::Sha2_512_256(_) => HashAlgorithm::Sha2_512_256,
-
-            #[cfg(feature = "hashes-sha3")]
-            Self::Shake_128(_) => HashAlgorithm::Shake_128,
-
-            #[cfg(feature = "hashes-sha3")]
-            Self::Shake_256(_) => HashAlgorithm::Shake_256,
 
             #[cfg(feature = "hashes-sha3")]
             Self::Keccak_224(_) => HashAlgorithm::Keccak_224,
@@ -1093,20 +1053,6 @@ impl Hasher {
                     .into_boxed_slice();
 
                 (hash, None)
-            }
-
-            #[cfg(feature = "hashes-sha3")]
-            Self::Shake_128(hasher) => {
-                use sha3::digest::ExtendableOutput;
-
-                (hasher.finalize_boxed(16), None)
-            }
-
-            #[cfg(feature = "hashes-sha3")]
-            Self::Shake_256(hasher) => {
-                use sha3::digest::ExtendableOutput;
-
-                (hasher.finalize_boxed(32), None)
             }
 
             #[cfg(feature = "hashes-sha3")]
@@ -1379,16 +1325,6 @@ impl std::fmt::Debug for Hasher {
                 .finish(),
 
             #[cfg(feature = "hashes-sha3")]
-            Self::Shake_128(hasher) => f.debug_struct("Hasher")
-                .field("inner", hasher)
-                .finish(),
-
-            #[cfg(feature = "hashes-sha3")]
-            Self::Shake_256(hasher) => f.debug_struct("Hasher")
-                .field("inner", hasher)
-                .finish(),
-
-            #[cfg(feature = "hashes-sha3")]
             Self::Keccak_224(hasher) => f.debug_struct("Hasher")
                 .field("inner", hasher)
                 .finish(),
@@ -1622,24 +1558,6 @@ impl Write for Hasher {
             #[cfg(feature = "hashes-sha2")]
             Self::Sha2_512_256(hasher) => {
                 use sha2::Digest;
-
-                hasher.update(buf);
-
-                Ok(buf.len())
-            }
-
-            #[cfg(feature = "hashes-sha3")]
-            Self::Shake_128(hasher) => {
-                use sha3::digest::Update;
-
-                hasher.update(buf);
-
-                Ok(buf.len())
-            }
-
-            #[cfg(feature = "hashes-sha3")]
-            Self::Shake_256(hasher) => {
-                use sha3::digest::Update;
 
                 hasher.update(buf);
 

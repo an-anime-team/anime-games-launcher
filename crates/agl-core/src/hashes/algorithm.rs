@@ -51,8 +51,6 @@ use std::str::FromStr;
 /// | sha     | sha2            | 512  | `sha2-512`        |
 /// | sha     | sha2            | 224  | `sha2-512/224`    |
 /// | sha     | sha2            | 256  | `sha2-512/256`    |
-/// | sha     | shake           | 128  | `shake-128`       |
-/// | sha     | shake           | 256  | `shake-256`       |
 /// | sha     | keccak          | 224  | `keccak-224`      |
 /// | sha     | keccak          | 256  | `keccak-256`      |
 /// | sha     | keccak          | 256  | `keccak-256-full` |
@@ -231,12 +229,6 @@ pub enum HashAlgorithm {
     Sha2_512_256,
 
     #[cfg(feature = "hashes-sha3")]
-    Shake_128,
-
-    #[cfg(feature = "hashes-sha3")]
-    Shake_256,
-
-    #[cfg(feature = "hashes-sha3")]
     Keccak_224,
 
     #[cfg(feature = "hashes-sha3")]
@@ -389,12 +381,6 @@ impl HashAlgorithm {
             Self::Sha2_512_256 => "sha2-512/256",
 
             #[cfg(feature = "hashes-sha3")]
-            Self::Shake_128 => "shake-128",
-
-            #[cfg(feature = "hashes-sha3")]
-            Self::Shake_256 => "shake-256",
-
-            #[cfg(feature = "hashes-sha3")]
             Self::Keccak_224 => "keccak-224",
 
             #[cfg(feature = "hashes-sha3")]
@@ -490,12 +476,6 @@ impl HashAlgorithm {
             Self::Sha2_512 |
             Self::Sha2_512_224 |
             Self::Sha2_512_256 => 128,
-
-            #[cfg(feature = "hashes-sha3")]
-            Self::Shake_128 => 168,
-
-            #[cfg(feature = "hashes-sha3")]
-            Self::Shake_256 => 136,
 
             #[cfg(feature = "hashes-sha3")]
             Self::Keccak_224 |
@@ -626,12 +606,6 @@ impl FromStr for HashAlgorithm {
 
             #[cfg(feature = "hashes-sha2")]
             "sha2-512/256" | "sha2-512-256" => Ok(Self::Sha2_512_256),
-
-            #[cfg(feature = "hashes-sha3")]
-            "shake-128" | "shake128" => Ok(Self::Shake_128),
-
-            #[cfg(feature = "hashes-sha3")]
-            "shake-256" | "shake256" => Ok(Self::Shake_256),
 
             #[cfg(feature = "hashes-sha3")]
             "keccak-224" | "keccak224" => Ok(Self::Keccak_224),
