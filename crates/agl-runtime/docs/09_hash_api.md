@@ -10,6 +10,8 @@ some most used ones for you.
 | `hash.builder`       | Create new hash builder.                  |
 | `hash.write`         | Write a chunk of data to the open hasher. |
 | `hash.finalize`      | Finalize hash value.                      |
+| `hash.hmac`          | Calculate HMAC value.                     |
+| `hash.hkdf`          | Derive key material using HKDF.           |
 
 ### Supported hash algorithms
 
