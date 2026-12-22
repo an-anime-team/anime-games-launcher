@@ -193,7 +193,7 @@ impl Archive {
 }
 
 pub struct ArchiveExtractor {
-    pub(crate) worker: JoinHandle<()>,
+    pub(crate) worker: JoinHandle<Result<(), ArchiveError>>,
     pub(crate) current: Arc<AtomicU64>,
     pub(crate) total: u64
 }
@@ -217,8 +217,6 @@ impl ArchiveExtractor {
     pub fn wait(self) -> Result<(), ArchiveError> {
         self.worker
             .join()
-            .map_err(|_| ArchiveError::ExtractionError("failed to join the thread"))?;
-
-        Ok(())
+            .map_err(|_| ArchiveError::ExtractionError("failed to join the thread"))?
     }
 }

@@ -28,6 +28,9 @@ const FORMATS: &[(ArchiveFormat, &[&str])] = &[
         ".tar.lz",
         ".tar.lzma",
         ".tar.lzmo",
+        ".tar.lz4",
+        ".tar.deflate",
+        ".tar.zlib",
         ".txz",
         ".tgz",
         ".tbz",
@@ -38,7 +41,10 @@ const FORMATS: &[(ArchiveFormat, &[&str])] = &[
         ".tzma",
         ".tlzma",
         ".tlzo",
-        ".tzo"
+        ".tzo",
+        ".tlz4",
+        ".tdeflate",
+        ".tzlib"
     ]),
 
     (ArchiveFormat::Zip, &[

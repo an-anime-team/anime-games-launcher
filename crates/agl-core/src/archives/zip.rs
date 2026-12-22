@@ -96,7 +96,7 @@ pub fn extract(
     let worker = {
         let current = current.clone();
 
-        std::thread::spawn(move || {
+        std::thread::spawn(move || -> Result<(), ArchiveError> {
             if let Some(stdout) = child.stdout {
                 let stdout = BufReader::new(stdout);
 
@@ -126,6 +126,8 @@ pub fn extract(
                     }
                 }
             }
+
+            Ok(())
         })
     };
 

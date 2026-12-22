@@ -27,7 +27,14 @@ archives-all = [
     "archives-zip",
     "archives-7z"
 ]
-archives-tar = ["archives"]
+archives-tar = [
+    "archives",
+    "dep:tar",
+    "dep:flate2",
+    "dep:zstd",
+    "dep:bzip2",
+    "dep:lz4_flex"
+]
 archives-zip = ["archives"]
 archives-7z = ["archives"]
 
@@ -158,6 +165,9 @@ p384 = { version = "0.14", default-features = false, features = ["alloc", "arith
 k256 = { version = "0.14", default-features = false, features = ["alloc", "arithmetic", "ecdsa", "ecdh", "pkcs8"], optional = true }
 ed25519-dalek = { version = "3.0", features = ["alloc", "pkcs8", "rand_core"], optional = true }
 curve25519-dalek = { version = "5", optional = true }
+
+# Archives
+tar = { version = "0.4", default-features = false, optional = true }
 
 # Compression
 lz4_flex = { version = "0.14", optional = true }
