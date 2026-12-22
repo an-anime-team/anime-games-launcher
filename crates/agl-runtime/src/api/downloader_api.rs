@@ -164,25 +164,32 @@ impl DownloaderApi {
                 let tasks_handles = tasks_handles.clone();
 
                 lua.create_function(move |lua: &Lua, handle: i32| {
-                    let handles = tasks_handles.lock()
-                        .map_err(|err| {
-                            LuaError::external("failed to read downloader handle")
-                                .context(err)
-                        })?;
+                    let (current, total, fraction, finished, on_update) = {
+                        let handles = tasks_handles.lock()
+                            .map_err(|err| {
+                                LuaError::external("failed to read downloader handle")
+                                    .context(err)
+                            })?;
 
-                    let Some((task, on_update, _)) = handles.get(&handle) else {
-                        return Err(LuaError::external("invalid download task handle"));
+                        let Some((task, on_update, _)) = handles.get(&handle) else {
+                            return Err(LuaError::external("invalid download task handle"));
+                        };
+
+                        (
+                            task.current(),
+                            task.total(),
+                            task.fraction(),
+                            task.is_finished(),
+                            on_update.clone()
+                        )
                     };
 
                     let progress = lua.create_table_with_capacity(0, 4)?;
 
-                    let current = task.current();
-                    let total = task.total();
-
                     progress.raw_set("current", current)?;
                     progress.raw_set("total", total)?;
-                    progress.raw_set("fraction", task.fraction())?;
-                    progress.raw_set("finished", task.is_finished())?;
+                    progress.raw_set("fraction", fraction)?;
+                    progress.raw_set("finished", finished)?;
 
                     if let Some(on_update) = on_update {
                         on_update.call::<()>((current, total))?;
@@ -196,13 +203,15 @@ impl DownloaderApi {
                 let tasks_handles = tasks_handles.clone();
 
                 lua.create_function(move |_lua: &Lua, handle: i32| {
-                    let mut handles = tasks_handles.lock()
-                        .map_err(|err| {
-                            LuaError::external("failed to read downloader handle")
-                                .context(err)
-                        })?;
+                    let Some((task, on_update, on_finish)) = ({
+                        let mut handles = tasks_handles.lock()
+                            .map_err(|err| {
+                                LuaError::external("failed to read downloader handle")
+                                    .context(err)
+                            })?;
 
-                    let Some((task, on_update, on_finish)) = handles.remove(&handle) else {
+                        handles.remove(&handle)
+                    }) else {
                         return Err(LuaError::external("invalid download task handle"));
                     };
 
@@ -211,7 +220,11 @@ impl DownloaderApi {
                             let current = task.current();
                             let total = task.total();
 
-                            on_update.call::<()>((current, total))?;
+                            if let Err(err) = on_update.call::<()>((current, total)) {
+                                task.abort();
+
+                                return Err(err);
+                            }
                         }
 
                         std::thread::sleep(DOWNLOADER_WAIT_UPDATE_INTERVAL);

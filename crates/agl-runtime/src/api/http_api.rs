@@ -173,20 +173,24 @@ impl HttpApi {
                         let status = response.status();
                         let headers = response.headers().clone();
 
-                        let mut handles = net_handles.lock()
-                            .map_err(|err| {
-                                LuaError::external(format!("failed to register handle: {err}"))
-                            })?;
-
-                        let mut handle = rand::random::<i32>();
-
-                        while handles.contains_key(&handle) {
-                            handle = rand::random::<i32>();
-                        }
-
-                        handles.insert(handle, response);
+                        let net_handles = net_handles.clone();
 
                         Ok(Box::new(move |lua: &Lua| {
+                            let mut handles = net_handles.lock()
+                                .map_err(|err| {
+                                    LuaError::external(format!("failed to register handle: {err}"))
+                                })?;
+
+                            let mut handle = rand::random::<i32>();
+
+                            while handles.contains_key(&handle) {
+                                handle = rand::random::<i32>();
+                            }
+
+                            handles.insert(handle, Arc::new(Mutex::new(response)));
+
+                            drop(handles);
+
                             let headers_table = lua.create_table_with_capacity(0, headers.len())?;
 
                             for (key, value) in headers.iter() {
@@ -237,14 +241,23 @@ impl HttpApi {
                     let net_handles = net_handles.clone();
 
                     let value = PromiseValue::from_blocking(move || {
-                        let mut handles = net_handles.lock()
-                            .map_err(|err| {
-                                LuaError::external(format!("failed to read handle: {err}"))
-                            })?;
+                        let response = {
+                            let handles = net_handles.lock()
+                                .map_err(|err| {
+                                    LuaError::external(format!("failed to read handle: {err}"))
+                                })?;
 
-                        let Some(response) = handles.get_mut(&handle) else {
-                            return Err(LuaError::external("invalid request handle"));
+                            let Some(response) = handles.get(&handle) else {
+                                return Err(LuaError::external("invalid request handle"));
+                            };
+
+                            response.clone()
                         };
+
+                        let mut response = response.lock()
+                            .map_err(|err| {
+                                LuaError::external(format!("failed to lock response: {err}"))
+                            })?;
 
                         // Blocking instead of a future because there's some
                         // problems with `Send` trait.

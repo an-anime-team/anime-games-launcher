@@ -7,6 +7,61 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added Crypto API to the runtime with block cipher encryption/decryption
+  (`crypto.encrypt`, `crypto.decrypt`) and digital signature support
+  (`crypto.private_key`, `crypto.public_key`, `crypto.shared_secret`,
+  `crypto.sign`, `crypto.verify`). Supported block ciphers include AES-128/192/256
+  in GCM, SIV, GCM-SIV, CBC and CTR modes; digital signatures support RSA,
+  P-256, P-384, K-256 (including ECDH shared secrets) and Ed25519.
+- Added `hash.hmac` and `hash.hkdf` runtime APIs.
+- Added `fs.symlink` runtime API to create symbolic links.
+- Added `none` value for `general.network.proxy` config option to explicitly
+  disable all proxies, including system proxy.
+- Added native tar archives support for some compressions algorithms.
+
+### Fixed
+
+- Fixed `Promise.finished` returning inverted value; promises now release their
+  lock while invoking callbacks or blocking operations, and restore pending
+  state when an error occurs.
+- Fixed path normalization and permission checks in the runtime: paths are
+  normalized before access checks, parent-prefix check fixed, `..` and symlinked
+  parents handled, and `path.join` splits separators.
+- Fixed Filesystem API bugs: `fs.copy` and `fs.move` now preserve symlinks,
+  `fs.metadata` uses symlink metadata, `fs.close` flushes only writable handles,
+  and source path access error message corrected.
+- Fixed Archive API extracting while holding the handle lock, busy-spinning
+  while draining progress, and not joining the worker when the progress
+  callback errors.
+- Fixed Downloader API holding task locks during callbacks/waiting and not
+  aborting downloads when `on_update` errors.
+- Fixed HTTP API leaking handles for failed requests and holding the global
+  lock during blocking reads.
+- Fixed Protobuf API map encoding (key/value kinds and message values),
+  field-number lookup, and unknown enum values now fall back to integers.
+- Fixed SQLite API leaking connection handles when `PRAGMA optimize` or
+  `cache_flush` errors.
+- Fixed `str.decode` rejecting unpadded input for `base64/nopad` and
+  `base64/urlsafe-nopad`.
+- Fixed Process API not reaping child processes after `kill`.
+- Fixed Torrent API not enforcing read permissions for local torrent paths
+  (now resolved under module directory) and not passing trackers when creating
+  torrents.
+- Fixed `bytes` read/read_to_end/read_exact/seek overflow issues and Lua buffer
+  allocation bounds.
+- Fixed game settings toggle groups shrinking in the launcher UI.
+
+### Changed
+
+- `hash.digitize_file` runtime API now reads files in 64 KiB chunks instead of
+  8 KiB.
+
+### Removed
+
+- Removed shake hash support from sha3 hashes family.
+
 ## [v2.3.1] - 09.12.2026
 
 ### Added

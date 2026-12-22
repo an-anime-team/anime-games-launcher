@@ -29,8 +29,8 @@ use agl_core::export::network::reqwest;
 
 use agl_core::tasks;
 use agl_core::network::downloader::Downloader;
-use agl_locale::string::LocalizableString;
 use agl_locale::SYSTEM_LANG;
+use agl_locale::string::LocalizableString;
 use agl_packages::hash::Hash;
 use agl_packages::format::ResourceFormat;
 use agl_packages::storage::Storage;
@@ -250,6 +250,15 @@ struct CliModuleScope {
     #[arg(long)]
     pub hash_api: Option<bool>,
 
+    /// Allow module to access crypto API.
+    ///
+    /// This API allows module to encrypt and decrypt messages, create and
+    /// verify digital signatures.
+    ///
+    /// Default: `true`.
+    #[arg(long)]
+    pub crypto_api: Option<bool>,
+
     /// Allow module to access compression API.
     ///
     /// This API allows module to compress or decompress data with different
@@ -362,6 +371,7 @@ impl From<CliModuleScope> for ModuleScope {
             allow_downloader_api: value.downloader_api.unwrap_or(true),
             allow_archive_api: value.archive_api.unwrap_or(true),
             allow_hash_api: value.hash_api.unwrap_or(true),
+            allow_crypto_api: value.crypto_api.unwrap_or(true),
             allow_compression_api: value.compression_api.unwrap_or(true),
 
             #[cfg(feature = "sqlite-api")]

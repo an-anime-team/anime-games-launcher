@@ -28,7 +28,7 @@ default = [
 ]
 
 [build-dependencies]
-glib-build-tools = "0.22.8"
+glib-build-tools = "0.22"
 
 [dependencies.relm4]
 version = "0.11"

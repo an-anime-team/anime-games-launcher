@@ -64,18 +64,84 @@ enum ProtobufField {
 
     /// Map of `Kind` values (`HashMap<MapKey, Kind>`). It should be impossible
     /// to have nested lists or maps according to the protobuf standard.
-    Map(Kind)
+    Map {
+        key: Kind,
+        value: Kind
+    }
 }
 
 impl ProtobufField {
-    #[inline(always)]
+    #[inline]
     pub const fn kind(&self) -> &Kind {
         match self {
             Self::Single(kind) |
-            Self::List(kind) |
-            Self::Map(kind) => kind
+            Self::List(kind) => kind,
+            Self::Map { value, .. } => value
         }
     }
+}
+
+fn protobuf_field(field: &prost_reflect::FieldDescriptor) -> ProtobufField {
+    if field.is_list() {
+        ProtobufField::List(field.kind())
+    }
+
+    else if field.is_map() {
+        if let Kind::Message(entry) = field.kind() {
+            ProtobufField::Map {
+                key: entry.map_entry_key_field().kind(),
+                value: entry.map_entry_value_field().kind()
+            }
+        }
+
+        else {
+            ProtobufField::Single(field.kind())
+        }
+    }
+
+    else {
+        ProtobufField::Single(field.kind())
+    }
+}
+
+fn lua_to_protobuf_map_key(
+    key: LuaValue,
+    kind: &Kind
+) -> Result<MapKey, LuaError> {
+    let key = match kind {
+        Kind::String => match key {
+            LuaValue::String(value) => MapKey::String(value.to_string_lossy().to_string()),
+            _ => return Err(LuaError::external("invalid protobuf map key"))
+        },
+
+        Kind::Bool => match key {
+            LuaValue::Boolean(value) => MapKey::Bool(value),
+            _ => return Err(LuaError::external("invalid protobuf map key"))
+        },
+
+        Kind::Int32 | Kind::Sint32 | Kind::Sfixed32 |
+        Kind::Int64 | Kind::Sint64 | Kind::Sfixed64 => match key {
+            LuaValue::Integer(value) => MapKey::I64(value),
+            LuaValue::Number(value) => MapKey::I64(value as i64),
+            _ => return Err(LuaError::external("invalid protobuf map key"))
+        },
+
+        Kind::Uint32 | Kind::Fixed32 => match key {
+            LuaValue::Integer(value) => MapKey::U32(value as u32),
+            LuaValue::Number(value) => MapKey::U32(value as u32),
+            _ => return Err(LuaError::external("invalid protobuf map key"))
+        },
+
+        Kind::Uint64 | Kind::Fixed64 => match key {
+            LuaValue::Integer(value) => MapKey::U64(value as u64),
+            LuaValue::Number(value) => MapKey::U64(value as u64),
+            _ => return Err(LuaError::external("invalid protobuf map key"))
+        },
+
+        _ => return Err(LuaError::external("invalid protobuf map key type"))
+    };
+
+    Ok(key)
 }
 
 fn lua_to_protobuf_value(
@@ -157,34 +223,43 @@ fn lua_to_protobuf_value(
 
         LuaValue::Table(values) => {
             match field {
-                Some(field) if let Kind::Message(message) = field.kind() => {
-                    match field {
-                        ProtobufField::Single(_) => {
-                            let message = DynamicMessage::new(message.clone());
+                Some(ProtobufField::Map { key, value }) => {
+                    let mut map = HashMap::with_capacity(values.raw_len());
 
-                            Ok(ProtobufValue::Message(protobuf_encode(message, values)?))
-                        }
+                    for pair in values.pairs::<LuaValue, LuaValue>() {
+                        let (map_key, map_value) = pair?;
 
-                        ProtobufField::List(_) => {
-                            let message = DynamicMessage::new(message.clone());
+                        let map_key = lua_to_protobuf_map_key(map_key, key)?;
 
-                            let mut list = Vec::with_capacity(values.raw_len());
+                        let map_value = lua_to_protobuf_value(
+                            map_value,
+                            Some(&ProtobufField::Single(value.clone()))
+                        )?;
 
-                            for value in values.sequence_values::<LuaTable>() {
-                                let value = protobuf_encode(message.clone(), value?)?;
-
-                                list.push(ProtobufValue::Message(value));
-                            }
-
-                            Ok(ProtobufValue::List(list))
-                        }
-
-                        ProtobufField::Map(_) => {
-                            let message = DynamicMessage::new(message.clone());
-
-                            Ok(ProtobufValue::Message(protobuf_encode(message, values)?))
-                        }
+                        map.insert(map_key, map_value);
                     }
+
+                    Ok(ProtobufValue::Map(map))
+                }
+
+                Some(ProtobufField::Single(Kind::Message(message))) => {
+                    let message = DynamicMessage::new(message.clone());
+
+                    Ok(ProtobufValue::Message(protobuf_encode(message, values)?))
+                }
+
+                Some(ProtobufField::List(Kind::Message(message))) => {
+                    let message = DynamicMessage::new(message.clone());
+
+                    let mut list = Vec::with_capacity(values.raw_len());
+
+                    for value in values.sequence_values::<LuaTable>() {
+                        let value = protobuf_encode(message.clone(), value?)?;
+
+                        list.push(ProtobufValue::Message(value));
+                    }
+
+                    Ok(ProtobufValue::List(list))
                 }
 
                 _ => {
@@ -297,7 +372,7 @@ fn protobuf_to_lua_value(
                     }
                 }
 
-                Err(LuaError::external("invalid enum variant"))
+                Ok(LuaValue::Integer(*value as i64))
             }
 
             else {
@@ -325,17 +400,7 @@ fn protobuf_encode(
                 LuaValue::Integer(index) => {
                     let field = message.descriptor()
                         .get_field(index as u32)
-                        .map(|field| {
-                            let field = if field.is_list() {
-                                ProtobufField::List(field.kind())
-                            } else if field.is_map() {
-                                ProtobufField::Map(field.kind())
-                            } else {
-                                ProtobufField::Single(field.kind())
-                            };
-
-                            Some(field)
-                        })
+                        .map(|field| Some(protobuf_field(&field)))
                         .unwrap_or(None);
 
                     let value = lua_to_protobuf_value(value, field.as_ref())?;
@@ -347,17 +412,7 @@ fn protobuf_encode(
                 LuaValue::String(name) => {
                     let field = message.descriptor()
                         .get_field_by_name(&name.to_string_lossy())
-                        .map(|field| {
-                            let field = if field.is_list() {
-                                ProtobufField::List(field.kind())
-                            } else if field.is_map() {
-                                ProtobufField::Map(field.kind())
-                            } else {
-                                ProtobufField::Single(field.kind())
-                            };
-
-                            Some(field)
-                        })
+                        .map(|field| Some(protobuf_field(&field)))
                         .unwrap_or(None);
 
                     let value = lua_to_protobuf_value(value, field.as_ref())?;
@@ -383,21 +438,16 @@ fn protobuf_decode(
     let len = message.fields().count();
 
     let values = lua.create_table_with_capacity(0, len)?;
-    let mut names = Vec::with_capacity(len);
+
+    let mut names = HashMap::with_capacity(len);
 
     for (field, value) in message.fields() {
-        let field_kind = if field.is_list() {
-            ProtobufField::List(field.kind())
-        } else if field.is_map() {
-            ProtobufField::Map(field.kind())
-        } else {
-            ProtobufField::Single(field.kind())
-        };
+        let field_kind = protobuf_field(&field);
 
         let value = protobuf_to_lua_value(lua, value, &field_kind)?;
 
         values.raw_set(field.name(), &value)?;
-        names.push(field.name().to_string());
+        names.insert(field.number(), field.name().to_string());
     }
 
     // Allow reading values by both names and field numbers.
@@ -408,11 +458,11 @@ fn protobuf_decode(
             LuaValue::String(name) => values.raw_get(name),
 
             LuaValue::Integer(number) => {
-                if number.is_negative() || number == 0 {
+                let Ok(number) = u32::try_from(number) else {
                     return Ok(LuaValue::Nil);
-                }
+                };
 
-                let Some(name) = names.get(number as usize - 1) else {
+                let Some(name) = names.get(&number) else {
                     return Ok(LuaValue::Nil);
                 };
 

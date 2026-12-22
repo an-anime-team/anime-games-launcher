@@ -33,6 +33,9 @@ pub mod archives;
 #[cfg(feature = "hashes")]
 pub mod hashes;
 
+#[cfg(feature = "crypto")]
+pub mod crypto;
+
 #[cfg(feature = "compression")]
 pub mod compression;
 
@@ -40,6 +43,7 @@ pub mod compression;
     feature = "tasks",
     feature = "network",
     feature = "hashes",
+    feature = "crypto",
     feature = "compression"
 ))]
 pub mod export {
@@ -89,6 +93,49 @@ pub mod export {
 
         #[cfg(feature = "hashes-blake3")]
         pub use blake3;
+    }
+
+    #[cfg(feature = "crypto")]
+    pub mod crypto {
+        //! Re-exports of the `crypto` feature dependencies.
+
+        pub use rand_core;
+
+        #[cfg(feature = "crypto-aes-gcm")]
+        pub use aes_gcm;
+
+        #[cfg(feature = "crypto-aes-siv")]
+        pub use aes_siv;
+
+        #[cfg(feature = "crypto-aes-gcm-siv")]
+        pub use aes_gcm_siv;
+
+        #[cfg(any(
+            feature = "crypto-aes-cbc",
+            feature = "crypto-aes-ctr"
+        ))]
+        pub use aes;
+
+        #[cfg(feature = "crypto-aes-cbc")]
+        pub use cbc;
+
+        #[cfg(feature = "crypto-aes-ctr")]
+        pub use ctr;
+
+        #[cfg(feature = "crypto-rsa")]
+        pub use rsa;
+
+        #[cfg(feature = "crypto-ec-p256")]
+        pub use p256;
+
+        #[cfg(feature = "crypto-ec-p384")]
+        pub use p384;
+
+        #[cfg(feature = "crypto-ec-k256")]
+        pub use k256;
+
+        #[cfg(feature = "crypto-ec-ed25519")]
+        pub use ed25519_dalek as ed25519;
     }
 
     #[cfg(feature = "compression")]

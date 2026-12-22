@@ -29,7 +29,8 @@ use super::bytes::Bytes;
 use super::task_api::{Promise, PromiseValue};
 use super::*;
 
-pub const HASHER_CHUNK_LEN: usize = 8192; // 8 KiB hasher writes
+// Read 64 KiB chunks from files because hashing is much faster than reading.
+pub const HASHER_CHUNK_SIZE: usize = 64 * 1024;
 
 pub struct HashApi {
     lua: Lua,
@@ -38,7 +39,9 @@ pub struct HashApi {
     hash_digitize_file: LuaFunctionBuilder,
     hash_hasher: LuaFunction,
     hash_write: LuaFunction,
-    hash_finalize: LuaFunction
+    hash_finalize: LuaFunction,
+    hash_hmac: LuaFunction,
+    hash_hkdf: LuaFunction
 }
 
 impl HashApi {
@@ -93,7 +96,7 @@ impl HashApi {
                             let mut file = BufReader::new(File::open(path).await?);
                             let mut hasher = Hasher::new(algorithm);
 
-                            let mut buf = [0; HASHER_CHUNK_LEN];
+                            let mut buf = [0; HASHER_CHUNK_SIZE];
 
                             loop {
                                 let n = file.read(&mut buf).await?;
@@ -179,6 +182,35 @@ impl HashApi {
                 })?
             },
 
+            hash_hmac: lua.create_function(move |lua: &Lua, (algorithm, key, message): (LuaString, Bytes, Bytes)| {
+                let algorithm = HashAlgorithm::from_str(&algorithm.to_string_lossy())
+                    .map_err(LuaError::external)?;
+
+                let hmac = agl_core::hashes::hmac(algorithm, &key, &message)
+                    .ok_or_else(|| LuaError::external("failed to calculate HMAC"))?;
+
+                Bytes::new(hmac)
+                    .into_lua(lua)
+            })?,
+
+            hash_hkdf: lua.create_function(move |lua: &Lua, (algorithm, ikm, info, output_len, salt): (LuaString, Bytes, Bytes, usize, Option<Bytes>)| {
+                let algorithm = HashAlgorithm::from_str(&algorithm.to_string_lossy())
+                    .map_err(LuaError::external)?;
+
+                let hkdf = agl_core::hashes::hkdf(
+                    algorithm,
+                    salt.as_ref().map(|salt| salt.as_slice()),
+                    &ikm,
+                    &info,
+                    output_len
+                ).ok_or_else(|| {
+                    LuaError::external("failed to calculate HKDF")
+                })?;
+
+                Bytes::new(hkdf)
+                    .into_lua(lua)
+            })?,
+
             lua
         })
     }
@@ -188,13 +220,15 @@ impl HashApi {
         &self,
         context: &ModuleContext
     ) -> Result<LuaTable, LuaError> {
-        let env = self.lua.create_table_with_capacity(0, 5)?;
+        let env = self.lua.create_table_with_capacity(0, 7)?;
 
         env.raw_set("digitize", &self.hash_digitize)?;
         env.raw_set("digitize_file", (self.hash_digitize_file)(&self.lua, context)?)?;
         env.raw_set("hasher", &self.hash_hasher)?;
         env.raw_set("write", &self.hash_write)?;
         env.raw_set("finalize", &self.hash_finalize)?;
+        env.raw_set("hmac", &self.hash_hmac)?;
+        env.raw_set("hkdf", &self.hash_hkdf)?;
 
         Ok(env)
     }

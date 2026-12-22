@@ -165,18 +165,24 @@ impl PathApi {
                 }
 
                 let parts = parts.iter()
-                    .flat_map(|part| part.to_string())
-                    .filter(|part| !part.is_empty())
+                    .filter_map(|part| part.to_string().ok())
                     .collect::<Vec<_>>();
 
-                let (parts, is_absolute) = match parts.first() {
-                    None => return Ok(LuaNil),
+                let is_absolute = parts.first()
+                    .map(|part| part.starts_with('/') || part.starts_with('\\'))
+                    .unwrap_or(false);
 
-                    Some(v) if v == "/" || v == "\\" => (&parts[1..], true),
-                    Some(_) => (parts.as_slice(), false)
-                };
+                let parts = parts.into_iter()
+                    .flat_map(|part| {
+                        part.replace('\\', "/")
+                            .split('/')
+                            .filter(|part| !part.is_empty())
+                            .map(str::to_string)
+                            .collect::<Vec<_>>()
+                    })
+                    .collect::<Vec<_>>();
 
-                let Some(parts) = normalize_path_parts(parts) else {
+                let Some(parts) = normalize_path_parts(&parts) else {
                     if is_absolute {
                         return lua.create_string("/")
                             .map(LuaValue::String);

@@ -349,6 +349,7 @@ fn render_entry(
             let selector = adw::ToggleGroup::new();
 
             selector.set_valign(gtk::Align::Center);
+            selector.set_can_shrink(false);
 
             row.add_suffix(&selector);
 

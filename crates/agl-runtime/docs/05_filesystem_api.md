@@ -10,6 +10,7 @@ and rust-lua bridge API. From rust side we provide the following functions:
 | `fs.copy`        | Copy file or folder to a new location.   |
 | `fs.move`        | Move a file or a folder.                 |
 | `fs.remove`      | Remove a file or a folder.               |
+| `fs.symlink`     | Create symbolic link to another entry.   |
 | `fs.open`        | Try to open a file handle.               |
 | `fs.seek`        | Set pointer in a file handle.            |
 | `fs.seek_rel`    | Set relative pointer in a file handle.   |
@@ -112,6 +113,16 @@ content as well.
 fs.remove("my_file.txt"):await()
 fs.remove("my_folder"):await()
 fs.remove("my_symlink"):await()
+```
+
+## `fs.symlink(link: string, path: string) -> Promise<void>`
+
+Create new filesystem entry under `path` that will link to another entry under
+`link` path.
+
+```luau
+fs.write_file("original.txt", "Hello world"):await()
+fs.symlink("original.txt", "link.txt"):await()
 ```
 
 ## `fs.open(path: string, [options: Options]) -> number`

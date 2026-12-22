@@ -104,6 +104,14 @@ pub struct ModuleScope {
     /// Default: `true`.
     pub allow_hash_api: bool,
 
+    /// Allow module to access crypto API.
+    ///
+    /// This API allows module to encrypt and decrypt messages, create and
+    /// verify digital signatures.
+    ///
+    /// Default: `true`.
+    pub allow_crypto_api: bool,
+
     /// Allow module to access compression API.
     ///
     /// This API allows module to compress or decompress data with different
@@ -201,6 +209,7 @@ impl Default for ModuleScope {
             allow_downloader_api: true,
             allow_archive_api: true,
             allow_hash_api: true,
+            allow_crypto_api: true,
             allow_compression_api: true,
 
             #[cfg(feature = "sqlite-api")]
@@ -245,6 +254,7 @@ impl ModuleScope {
             "downloader": self.allow_downloader_api,
             "archive": self.allow_archive_api,
             "hash": self.allow_hash_api,
+            "crypto": self.allow_crypto_api,
             "compression": self.allow_compression_api,
             "process": self.allow_process_api
         });
@@ -326,6 +336,10 @@ impl ModuleScope {
 
             if let Some(allow) = api.get("hash").and_then(Json::as_bool) {
                 scope.allow_hash_api = allow;
+            }
+
+            if let Some(allow) = api.get("crypto").and_then(Json::as_bool) {
+                scope.allow_crypto_api = allow;
             }
 
             if let Some(allow) = api.get("compression").and_then(Json::as_bool) {

@@ -370,24 +370,12 @@ impl Config {
                 }
 
                 // `general.network.proxy`
-                if let Some(proxy) = network.get("proxy") {
-                    // New syntax (`general.network.proxy`)
-                    if let Some(url) = proxy.as_str() {
-                        config.general_network_proxy = if url == "system" {
-                            None
-                        } else {
-                            Some(url.to_string())
-                        };
-                    }
-
-                    // Old syntax (`general.network.proxy.url`)
-                    else if let Some(url) = proxy.get("url").and_then(Toml::as_str) {
-                        config.general_network_proxy = if url == "system" {
-                            None
-                        } else {
-                            Some(url.to_string())
-                        };
-                    }
+                if let Some(proxy) = network.get("proxy").and_then(Toml::as_str) {
+                    config.general_network_proxy = if proxy == "system" {
+                        None
+                    } else {
+                        Some(proxy.to_string())
+                    };
                 }
             }
         }
@@ -612,8 +600,12 @@ impl Config {
             .user_agent(format!("anime-games-launcher/{}", crate::consts::APP_VERSION))
             .connect_timeout(self.general_network_timeout);
 
-        if let Some(proxy_url) = &self.general_network_proxy {
-            builder = builder.proxy(reqwest::Proxy::all(proxy_url)?);
+        if let Some(proxy) = &self.general_network_proxy && !proxy.is_empty() {
+            if proxy == "none" {
+                builder = builder.no_proxy();
+            } else if proxy != "system" {
+                builder = builder.proxy(reqwest::Proxy::all(proxy)?);
+            }
         }
 
         Ok(builder)

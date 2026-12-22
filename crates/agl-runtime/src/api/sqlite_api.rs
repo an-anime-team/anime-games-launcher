@@ -20,7 +20,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use rusqlite::{Connection, ToSql};
-use rusqlite::types::{ValueRef, ToSqlOutput, FromSql, FromSqlResult};
+use rusqlite::types::{Assign, ValueRef, FromSql, FromSqlResult};
 
 use super::bytes::Bytes;
 use super::task_api::{Promise, PromiseValue, TaskOutput, task_output};
@@ -88,17 +88,15 @@ impl IntoLua for SqliteParam {
 }
 
 impl ToSql for SqliteParam {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-        let value = match self {
-            Self::String(string)   => ValueRef::Text(string.as_bytes()),
-            Self::Double(double)   => ValueRef::Real(*double),
-            Self::Integer(integer) => ValueRef::Integer(*integer),
-            Self::Boolean(bool)    => ValueRef::Integer(if *bool { 1 } else { 0 }),
-            Self::Blob(blob)       => ValueRef::Blob(blob.as_slice()),
-            Self::Null             => ValueRef::Null
-        };
-
-        Ok(ToSqlOutput::Borrowed(value))
+    fn to_sql(&self, a: Assign) -> rusqlite::Result<()> {
+        match self {
+            Self::String(string)   => a.assign_transient_text(string),
+            Self::Double(double)   => a.assign_real(*double),
+            Self::Integer(integer) => a.assign_int(*integer),
+            Self::Boolean(bool)    => a.assign_int(if *bool { 1 } else { 0 }),
+            Self::Blob(blob)       => a.assign_transient_blob(blob.as_slice()),
+            Self::Null             => a.assign_null()
+        }
     }
 }
 
@@ -392,17 +390,17 @@ impl SqliteApi {
                     let mut handles = connection_handles.lock()
                         .map_err(|err| LuaError::external(format!("failed to read handle: {err}")))?;
 
-                    let Some(connection) = handles.get_mut(&handle) else {
+                    let Some(connection) = handles.remove(&handle) else {
                         return Err(LuaError::external("invalid database connection handle"));
                     };
+
+                    drop(handles);
 
                     connection.execute("PRAGMA optimize", [])
                         .map_err(LuaError::external)?;
 
                     connection.cache_flush()
                         .map_err(LuaError::external)?;
-
-                    handles.remove(&handle);
 
                     Ok(())
                 })?

@@ -16,7 +16,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
 use mlua::prelude::*;
@@ -35,6 +35,7 @@ pub mod http_api;
 pub mod downloader_api;
 pub mod archive_api;
 pub mod hash_api;
+pub mod crypto_api;
 pub mod compression_api;
 
 #[cfg(feature = "sqlite-api")]
@@ -56,7 +57,7 @@ pub mod process_api;
 
 use crate::module::ModuleScope;
 
-/// Normalize path by resolving symbolic links.
+/// Normalize path by collapsing `.`/`..` and resolving symbolic links.
 pub fn normalize_path(
     mut path: PathBuf,
     resolve_symlinks: bool
@@ -65,13 +66,31 @@ pub fn normalize_path(
         path = path.read_link()?;
     }
 
-    Ok(path.components().collect())
+    let mut normalized = PathBuf::new();
+
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+
+            Component::ParentDir => {
+                if matches!(normalized.components().next_back(), Some(Component::Normal(_))) {
+                    normalized.pop();
+                }
+
+                else if !normalized.has_root() {
+                    normalized.push(component.as_os_str());
+                }
+            }
+
+            component => normalized.push(component.as_os_str())
+        }
+    }
+
+    Ok(normalized)
 }
 
 fn path_is_parent_of(parent: &Path, child: &Path) -> bool {
-    parent.components()
-        .zip(child.components())
-        .all(|(p, c)| p == c)
+    !parent.as_os_str().is_empty() && child.starts_with(parent)
 }
 
 /// Luau runtime API building context.
@@ -116,10 +135,12 @@ pub struct ModuleContext {
 
 impl Default for ModuleContext {
     fn default() -> Self {
+        let temp_dir = std::env::temp_dir();
+
         Self {
-            temp_dir: Arc::new(std::env::temp_dir()),
-            module_dir: Arc::new(std::env::temp_dir()),
-            persistent_dir: Arc::new(std::env::temp_dir()),
+            temp_dir: Arc::new(temp_dir.clone()),
+            module_dir: Arc::new(temp_dir.clone()),
+            persistent_dir: Arc::new(temp_dir),
             scope: Arc::new(RwLock::new(ModuleScope::default()))
         }
     }
@@ -249,6 +270,7 @@ pub struct Api {
     downloader_api: downloader_api::DownloaderApi,
     archive_api: archive_api::ArchiveApi,
     hash_api: hash_api::HashApi,
+    crypto_api: crypto_api::CryptoApi,
     compression_api: compression_api::CompressionApi,
 
     #[cfg(feature = "sqlite-api")]
@@ -409,6 +431,8 @@ impl Api {
                 api_context.clone()
             )?,
 
+            crypto_api: crypto_api::CryptoApi::new(options.lua.clone())?,
+
             compression_api: compression_api::CompressionApi::new(
                 options.lua.clone()
             )?,
@@ -560,6 +584,11 @@ impl Api {
         // Hash API.
         if scope.allow_hash_api {
             env.raw_set("hash", self.hash_api.create_env(context)?)?;
+        }
+
+        // Crypto API.
+        if scope.allow_crypto_api {
+            env.raw_set("crypto", self.crypto_api.create_env()?)?;
         }
 
         // Compression API.

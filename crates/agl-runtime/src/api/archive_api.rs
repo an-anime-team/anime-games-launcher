@@ -154,20 +154,24 @@ impl ArchiveApi {
                             return Err(LuaError::external("no target path write permissions"));
                         }
 
-                        // Start extracting the archive in a background thread depending on its format.
+                        // Clone the archive out of the handles map so the
+                        // extraction doesn't hold the global lock.
+                        let archive = {
+                            let handles = archive_handles.lock()
+                                .map_err(|err| {
+                                    LuaError::external(format!("failed to read handle: {err}"))
+                                })?;
+
+                            handles.get(&handle)
+                                .cloned()
+                                .ok_or_else(|| LuaError::external("invalid archive handle"))?
+                        };
+
+                        // Start extracting the archive in a background thread
+                        // depending on its format.
                         let (send, recv) = std::sync::mpsc::channel();
 
-                        let archive_handles = archive_handles.clone();
-
-                        let handle = std::thread::spawn(move || {
-                            let handles = archive_handles.lock()
-                                .map_err(|err| LuaError::external(format!("failed to read handle: {err}")))?;
-
-                            // Get archive object using the given handle.
-                            let Some(archive) = handles.get(&handle) else {
-                                return Err(LuaError::external("invalid archive handle"));
-                            };
-
+                        let worker = std::thread::spawn(move || {
                             archive
                                 .extract_with_progress(target, move |curr, total, diff| {
                                     let _ = send.send((curr, total, diff));
@@ -181,20 +185,30 @@ impl ArchiveApi {
 
                         // Handle extraction progress events.
                         let mut finished = false;
+                        let mut callback_err = None;
 
-                        while !handle.is_finished() {
-                            for (curr, total, diff) in recv.try_iter() {
-                                finished = curr >= total;
+                        while let Ok((curr, total, diff)) = recv.recv() {
+                            finished = curr >= total;
 
-                                if let Some(callback) = &progress {
-                                    callback.call::<()>((curr, total, diff))?;
-                                }
+                            if let Some(callback) = &progress
+                                && let Err(err) = callback.call::<()>((curr, total, diff))
+                            {
+                                callback_err = Some(err);
+
+                                break;
                             }
                         }
 
-                        handle.join().map_err(|err| {
-                            LuaError::external(format!("failed to extract archive: {err:?}"))
-                        })??;
+                        let join_result = worker.join()
+                            .map_err(|err| {
+                                LuaError::external(format!("failed to extract archive: {err:?}"))
+                            });
+
+                        if let Some(err) = callback_err {
+                            return Err(err);
+                        }
+
+                        join_result??;
 
                         Ok(finished)
                     })

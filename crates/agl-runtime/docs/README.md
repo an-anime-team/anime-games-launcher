@@ -194,6 +194,7 @@ List of all available APIs:
 | Downloader API | `downloader` | HTTP files downloader.                         |
 | Archive API    | `archive`    | Archives extraction.                           |
 | Hash API       | `hash`       | Hash values calculation.                       |
+| Crypto API     | `crypto`     | Encryption, decryption and digital signatures. |
 | SQLite API     | `sqlite`     | SQLite databases management.                   |
 | Protobuf API   | `protobuf`   | Protobuf messages encoding and decoding.       |
 | Torrent API    | `torrent`    | BitTorrent protocol.                           |

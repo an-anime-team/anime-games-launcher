@@ -33,6 +33,11 @@ use super::*;
 pub const IO_READ_CHUNK_LEN: usize = 4096; // 4 KiB file reads
 pub const IO_BUFFER_SIZE: usize = 64 * 1024; // 64 KiB read/write in-RAM cache
 
+struct FileHandle {
+    file: BufReaderWriter<File>,
+    writable: bool
+}
+
 pub struct FilesystemApi {
     lua: Lua,
 
@@ -41,6 +46,7 @@ pub struct FilesystemApi {
     fs_copy: LuaFunctionBuilder,
     fs_move: LuaFunctionBuilder,
     fs_remove: LuaFunctionBuilder,
+    fs_symlink: LuaFunctionBuilder,
     fs_open: LuaFunctionBuilder,
     fs_seek: LuaFunction,
     fs_seek_rel: LuaFunction,
@@ -115,7 +121,7 @@ impl FilesystemApi {
                             return Err(LuaError::external("this path cannot be accessed"));
                         }
 
-                        let metadata = path.metadata()?;
+                        let metadata = std::fs::symlink_metadata(&path)?;
 
                         let result = lua.create_table_with_capacity(0, 6)?;
 
@@ -226,11 +232,16 @@ impl FilesystemApi {
                         }
 
                         async fn try_copy(source: &Path, target: &Path) -> std::io::Result<()> {
-                            if source.is_file() {
-                                fs::copy(source, target).await?;
+                            let metadata = std::fs::symlink_metadata(source)?;
+
+                            if metadata.is_symlink() {
+                                // FIXME: only works on unix systems while we target
+                                //        to support all the OSes.
+                                #[cfg(target_family = "unix")]
+                                std::os::unix::fs::symlink(source.read_link()?, target)?;
                             }
 
-                            else if source.is_dir() {
+                            else if metadata.is_dir() {
                                 fs::create_dir_all(target).await?;
 
                                 for entry in source.read_dir()? {
@@ -243,18 +254,8 @@ impl FilesystemApi {
                                 }
                             }
 
-                            else if source.is_symlink() {
-                                // FIXME: only works on unix systems while we target
-                                //        to support all the OSes.
-
-                                #[allow(clippy::collapsible_if)]
-                                if let Some(source_filename) = source.file_name() {
-                                    #[cfg(target_family = "unix")]
-                                    std::os::unix::fs::symlink(
-                                        source.read_link()?,
-                                        target.join(source_filename)
-                                    )?;
-                                }
+                            else {
+                                fs::copy(source, target).await?;
                             }
 
                             Ok(())
@@ -299,7 +300,7 @@ impl FilesystemApi {
                             })?;
 
                         if !api_context.can_access_path(&source) {
-                            return Err(LuaError::external("target path cannot be accessed"));
+                            return Err(LuaError::external("source path cannot be accessed"));
                         }
 
                         if !api_context.can_access_path(&target) {
@@ -325,17 +326,18 @@ impl FilesystemApi {
                         }
 
                         async fn try_move(source: &Path, target: &Path) -> std::io::Result<()> {
-                            if source.is_file() {
-                                // Try to rename the file (mv) or copy it and then
-                                // remove the source if mv has failed (different
-                                // mounts).
+                            let metadata = std::fs::symlink_metadata(source)?;
+
+                            if metadata.is_symlink() {
                                 if fs::rename(source, target).await.is_err() {
-                                    fs::copy(source, target).await?;
+                                    #[cfg(target_family = "unix")]
+                                    std::os::unix::fs::symlink(source.read_link()?, target)?;
+
                                     fs::remove_file(source).await?;
                                 }
                             }
 
-                            else if source.is_dir() {
+                            else if metadata.is_dir() {
                                 // Try to rename the folder (mv) or create a target
                                 // folder and move all the files there.
                                 if fs::rename(source, target).await.is_err() {
@@ -354,16 +356,14 @@ impl FilesystemApi {
                                 }
                             }
 
-                            else if source.is_symlink() {
-                                if let Some(source_filename) = source.file_name() {
-                                    #[cfg(target_family = "unix")]
-                                    std::os::unix::fs::symlink(
-                                        source.read_link()?,
-                                        target.join(source_filename)
-                                    )?;
+                            else {
+                                // Try to move the file or copy it and then
+                                // remove the source if moving has failed
+                                // (different mounts).
+                                if fs::rename(source, target).await.is_err() {
+                                    fs::copy(source, target).await?;
+                                    fs::remove_file(source).await?;
                                 }
-
-                                fs::remove_file(source).await?;
                             }
 
                             Ok(())
@@ -412,6 +412,60 @@ impl FilesystemApi {
                             } else {
                                 fs::remove_file(path).await?;
                             }
+
+                            Ok(task_output(Ok(LuaValue::Nil)))
+                        });
+
+                        Promise::new(value)
+                            .into_lua(lua)
+                    })
+                })
+            },
+
+            fs_symlink: {
+                let api_context = api_context.clone();
+
+                Box::new(move |lua: &Lua, module_context: &ModuleContext| {
+                    let api_context = api_context.clone();
+                    let module_context = module_context.clone();
+
+                    lua.create_function(move |lua: &Lua, (mut link, mut path): (PathBuf, PathBuf)| {
+                        if link.is_relative() {
+                            link = module_context.module_dir.join(link);
+                        }
+
+                        if path.is_relative() {
+                            path = module_context.module_dir.join(path);
+                        }
+
+                        link = normalize_path(link, false)
+                            .map_err(|err| {
+                                LuaError::external(format!("failed to normalize link path: {err}"))
+                            })?;
+
+                        path = normalize_path(path, false)
+                            .map_err(|err| {
+                                LuaError::external(format!("failed to normalize path: {err}"))
+                            })?;
+
+                        if !api_context.can_access_path(&link) {
+                            return Err(LuaError::external("link path cannot be accessed"));
+                        }
+
+                        if !api_context.can_access_path(&path) {
+                            return Err(LuaError::external("path cannot be accessed"));
+                        }
+
+                        if !module_context.can_read_path(&link) {
+                            return Err(LuaError::external("no link path read permissions"));
+                        }
+
+                        if !module_context.can_write_path(&path) {
+                            return Err(LuaError::external("no path write permissions"));
+                        }
+
+                        let value = PromiseValue::from_future(async move {
+                            fs::symlink(path, link).await?;
 
                             Ok(task_output(Ok(LuaValue::Nil)))
                         });
@@ -502,9 +556,10 @@ impl FilesystemApi {
                             handle = rand::random::<i32>();
                         }
 
-                        let buf = BufReaderWriter::with_capacity(file, IO_BUFFER_SIZE);
-
-                        handles.insert(handle, buf);
+                        handles.insert(handle, FileHandle {
+                            file: BufReaderWriter::with_capacity(file, IO_BUFFER_SIZE),
+                            writable: write || append
+                        });
 
                         Ok(handle)
                     })
@@ -520,17 +575,17 @@ impl FilesystemApi {
                             LuaError::external(format!("failed to read handle: {err}"))
                         })?;
 
-                    let Some(file) = handles.get_mut(&handle) else {
+                    let Some(handle) = handles.get_mut(&handle) else {
                         return Err(LuaError::external("invalid file handle"));
                     };
 
                     // Seek the file.
                     if position >= 0 {
-                        file.seek(SeekFrom::Start(position as u64))?;
+                        handle.file.seek(SeekFrom::Start(position as u64))?;
                     }
 
                     else {
-                        file.seek(SeekFrom::End(position))?;
+                        handle.file.seek(SeekFrom::End(position))?;
                     }
 
                     Ok(())
@@ -546,11 +601,11 @@ impl FilesystemApi {
                             LuaError::external(format!("failed to read handle: {err}"))
                         })?;
 
-                    let Some(file) = handles.get_mut(&handle) else {
+                    let Some(handle) = handles.get_mut(&handle) else {
                         return Err(LuaError::external("invalid file handle"));
                     };
 
-                    file.seek(SeekFrom::Current(offset))?;
+                    handle.file.seek(SeekFrom::Current(offset))?;
 
                     Ok(())
                 })?
@@ -565,11 +620,11 @@ impl FilesystemApi {
                             LuaError::external(format!("failed to read handle: {err}"))
                         })?;
 
-                    let Some(file) = handles.get_mut(&handle) else {
+                    let Some(handle) = handles.get_mut(&handle) else {
                         return Err(LuaError::external("invalid file handle"));
                     };
 
-                    file.inner_mut().set_len(length)?;
+                    handle.file.inner_mut().set_len(length)?;
 
                     Ok(())
                 })?
@@ -584,18 +639,18 @@ impl FilesystemApi {
                             LuaError::external(format!("failed to read handle: {err}"))
                         })?;
 
-                    let Some(file) = handles.get_mut(&handle) else {
+                    let Some(handle) = handles.get_mut(&handle) else {
                         return Err(LuaError::external("invalid file handle"));
                     };
 
                     // Seek the file if position is given.
                     if let Some(position) = position {
                         if position >= 0 {
-                            file.seek(SeekFrom::Start(position as u64))?;
+                            handle.file.seek(SeekFrom::Start(position as u64))?;
                         }
 
                         else {
-                            file.seek(SeekFrom::End(position))?;
+                            handle.file.seek(SeekFrom::End(position))?;
                         }
                     }
 
@@ -603,7 +658,7 @@ impl FilesystemApi {
                     if let Some(length) = length {
                         let mut buf = vec![0; length as usize];
 
-                        file.read_exact(&mut buf)?;
+                        handle.file.read_exact(&mut buf)?;
 
                         Bytes::from(buf)
                             .into_lua(lua)
@@ -613,7 +668,7 @@ impl FilesystemApi {
                     else {
                         let mut buf = [0; IO_READ_CHUNK_LEN];
 
-                        let len = file.read(&mut buf)?;
+                        let len = handle.file.read(&mut buf)?;
 
                         if len == 0 {
                             return Ok(LuaValue::Nil);
@@ -634,23 +689,23 @@ impl FilesystemApi {
                             LuaError::external(format!("failed to read handle: {err}"))
                         })?;
 
-                    let Some(file) = handles.get_mut(&handle) else {
+                    let Some(handle) = handles.get_mut(&handle) else {
                         return Err(LuaError::external("invalid file handle"));
                     };
 
                     // Seek the file if position is given.
                     if let Some(position) = position {
                         if position >= 0 {
-                            file.seek(SeekFrom::Start(position as u64))?;
+                            handle.file.seek(SeekFrom::Start(position as u64))?;
                         }
 
                         else {
-                            file.seek(SeekFrom::End(position))?;
+                            handle.file.seek(SeekFrom::End(position))?;
                         }
                     }
 
                     // Write the content to the file.
-                    file.write_all(content.as_slice())?;
+                    handle.file.write_all(content.as_slice())?;
 
                     Ok(())
                 })?
@@ -665,9 +720,11 @@ impl FilesystemApi {
                             LuaError::external(format!("failed to read handle: {err}"))
                         })?;
 
-                    // Flush the file if the handle is valid.
-                    if let Some(file) = handles.get_mut(&handle) {
-                        file.flush()?;
+                    // Flush the file if the handle is valid and writable.
+                    if let Some(handle) = handles.get_mut(&handle)
+                        && handle.writable
+                    {
+                        handle.file.flush()?;
                     }
 
                     Ok(())
@@ -683,13 +740,13 @@ impl FilesystemApi {
                             LuaError::external(format!("failed to read handle: {err}"))
                         })?;
 
-                    // Flush the file if the handle is valid.
-                    if let Some(file) = handles.get_mut(&handle) {
-                        file.flush()?;
+                    // Remove and flush the file handle if it is valid and
+                    // writable.
+                    if let Some(mut handle) = handles.remove(&handle)
+                        && handle.writable
+                    {
+                        handle.file.flush()?;
                     }
-
-                    // Remove the file handle.
-                    handles.remove(&handle);
 
                     Ok(())
                 })?
@@ -1003,13 +1060,14 @@ impl FilesystemApi {
         &self,
         context: &ModuleContext
     ) -> Result<LuaTable, LuaError> {
-        let env = self.lua.create_table_with_capacity(0, 20)?;
+        let env = self.lua.create_table_with_capacity(0, 21)?;
 
         env.raw_set("exists", (self.fs_exists)(&self.lua, context)?)?;
         env.raw_set("metadata", (self.fs_metadata)(&self.lua, context)?)?;
         env.raw_set("copy", (self.fs_copy)(&self.lua, context)?)?;
         env.raw_set("move", (self.fs_move)(&self.lua, context)?)?;
         env.raw_set("remove", (self.fs_remove)(&self.lua, context)?)?;
+        env.raw_set("symlink", (self.fs_symlink)(&self.lua, context)?)?;
         env.raw_set("open", (self.fs_open)(&self.lua, context)?)?;
         env.raw_set("seek", &self.fs_seek)?;
         env.raw_set("seek_rel", &self.fs_seek_rel)?;

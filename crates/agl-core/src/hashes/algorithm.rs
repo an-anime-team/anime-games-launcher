@@ -51,8 +51,6 @@ use std::str::FromStr;
 /// | sha     | sha2            | 512  | `sha2-512`        |
 /// | sha     | sha2            | 224  | `sha2-512/224`    |
 /// | sha     | sha2            | 256  | `sha2-512/256`    |
-/// | sha     | shake           | 128  | `shake-128`       |
-/// | sha     | shake           | 256  | `shake-256`       |
 /// | sha     | keccak          | 224  | `keccak-224`      |
 /// | sha     | keccak          | 256  | `keccak-256`      |
 /// | sha     | keccak          | 256  | `keccak-256-full` |
@@ -231,12 +229,6 @@ pub enum HashAlgorithm {
     Sha2_512_256,
 
     #[cfg(feature = "hashes-sha3")]
-    Shake_128,
-
-    #[cfg(feature = "hashes-sha3")]
-    Shake_256,
-
-    #[cfg(feature = "hashes-sha3")]
     Keccak_224,
 
     #[cfg(feature = "hashes-sha3")]
@@ -389,12 +381,6 @@ impl HashAlgorithm {
             Self::Sha2_512_256 => "sha2-512/256",
 
             #[cfg(feature = "hashes-sha3")]
-            Self::Shake_128 => "shake-128",
-
-            #[cfg(feature = "hashes-sha3")]
-            Self::Shake_256 => "shake-256",
-
-            #[cfg(feature = "hashes-sha3")]
             Self::Keccak_224 => "keccak-224",
 
             #[cfg(feature = "hashes-sha3")]
@@ -438,6 +424,87 @@ impl HashAlgorithm {
 
             #[cfg(feature = "hashes-blake2")]
             Self::Blake3 => "blake3"
+        }
+    }
+
+    /// Block size in bytes used by the hash function.
+    pub const fn block_size(&self) -> usize {
+        match self {
+            #[cfg(feature = "hashes-crc")]
+            Self::Crc16Arc |
+            Self::Crc16Usb |
+            Self::Crc32IsoHdlc |
+            Self::Crc32Iscsi |
+            Self::Crc32Bzip2 |
+            Self::Crc32Mpeg2 |
+            Self::Crc32Cksum |
+            Self::Crc64Ecma182 |
+            Self::Crc64Nvme |
+            Self::Crc64Xz |
+            Self::Crc64Westbury |
+            Self::Crc64GoIso |
+            Self::Crc64Microsoft |
+            Self::Crc64Redis => 64,
+
+            #[cfg(feature = "hashes-seahash")]
+            Self::Seahash => 64,
+
+            #[cfg(feature = "hashes-siphash")]
+            Self::Siphash_1_3_64 |
+            Self::Siphash_1_3_128 |
+            Self::Siphash_2_4_64 |
+            Self::Siphash_2_4_128 => 64,
+
+            #[cfg(feature = "hashes-xxh")]
+            Self::Xxh_32 |
+            Self::Xxh_64 |
+            Self::Xxh3_64 |
+            Self::Xxh3_128 => 64,
+
+            #[cfg(feature = "hashes-md5")]
+            Self::Md5 => 64,
+
+            #[cfg(feature = "hashes-sha1")]
+            Self::Sha1 => 64,
+
+            #[cfg(feature = "hashes-sha2")]
+            Self::Sha2_224 |
+            Self::Sha2_256 => 64,
+
+            #[cfg(feature = "hashes-sha2")]
+            Self::Sha2_384 |
+            Self::Sha2_512 |
+            Self::Sha2_512_224 |
+            Self::Sha2_512_256 => 128,
+
+            #[cfg(feature = "hashes-sha3")]
+            Self::Keccak_224 |
+            Self::Sha3_224 => 144,
+
+            #[cfg(feature = "hashes-sha3")]
+            Self::Keccak_256 |
+            Self::Keccak_256_Full |
+            Self::Sha3_256 => 136,
+
+            #[cfg(feature = "hashes-sha3")]
+            Self::Keccak_384 |
+            Self::Sha3_384 => 104,
+
+            #[cfg(feature = "hashes-sha3")]
+            Self::Keccak_512 |
+            Self::Sha3_512 => 72,
+
+            #[cfg(feature = "hashes-blake2")]
+            Self::Blake2s_128 |
+            Self::Blake2s_256 => 64,
+
+            #[cfg(feature = "hashes-blake2")]
+            Self::Blake2b_128 |
+            Self::Blake2b_256 |
+            Self::Blake2b_512 => 128,
+
+            #[cfg(feature = "hashes-blake3")]
+            Self::Blake3 => 64
         }
     }
 }
@@ -539,12 +606,6 @@ impl FromStr for HashAlgorithm {
 
             #[cfg(feature = "hashes-sha2")]
             "sha2-512/256" | "sha2-512-256" => Ok(Self::Sha2_512_256),
-
-            #[cfg(feature = "hashes-sha3")]
-            "shake-128" | "shake128" => Ok(Self::Shake_128),
-
-            #[cfg(feature = "hashes-sha3")]
-            "shake-256" | "shake256" => Ok(Self::Shake_256),
 
             #[cfg(feature = "hashes-sha3")]
             "keccak-224" | "keccak224" => Ok(Self::Keccak_224),
