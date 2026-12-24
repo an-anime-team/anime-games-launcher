@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex};
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
 
-use super::bytes::Bytes;
+use super::bytes::{Bytes, with_bytes_slice};
 use super::task_api::{Promise, PromiseValue, TaskOutput};
 use super::*;
 
@@ -196,20 +196,22 @@ impl ProcessApi {
             process_stdin: {
                 let process_handles = process_handles.clone();
 
-                lua.create_function(move |_lua: &Lua, (handle, data): (i32, Bytes)| {
-                    let mut handles = process_handles.lock()
-                        .map_err(|err| LuaError::external(format!("failed to read handle: {err}")))?;
+                lua.create_function(move |_lua: &Lua, (handle, data): (i32, LuaValue)| {
+                    with_bytes_slice(&data, |data| {
+                        let mut handles = process_handles.lock()
+                            .map_err(|err| LuaError::external(format!("failed to read handle: {err}")))?;
 
-                    let Some(process) = handles.get_mut(&handle) else {
-                        return Err(LuaError::external("invalid process handle"));
-                    };
+                        let Some(process) = handles.get_mut(&handle) else {
+                            return Err(LuaError::external("invalid process handle"));
+                        };
 
-                    // Try to write data to the process's stdin.
-                    if let Some(stdin) = &mut process.stdin {
-                        stdin.write_all(&data)?;
-                    }
+                        // Try to write data to the process's stdin.
+                        if let Some(stdin) = &mut process.stdin {
+                            stdin.write_all(data)?;
+                        }
 
-                    Ok(handle)
+                        Ok(handle)
+                    })
                 })?
             },
 
@@ -226,7 +228,7 @@ impl ProcessApi {
 
                     // Read the process's stdout chunk.
                     if let Some(stdout) = &mut process.stdout {
-                        let mut buf = [0; PROCESS_READ_CHUNK_SIZE];
+                        let mut buf = vec![0; PROCESS_READ_CHUNK_SIZE];
 
                         let len = stdout.read(&mut buf)?;
 
@@ -234,7 +236,9 @@ impl ProcessApi {
                             return Ok(LuaValue::Nil);
                         }
 
-                        return Bytes::from(buf[..len].to_vec())
+                        buf.truncate(len);
+
+                        return Bytes::from(buf)
                             .into_lua(lua);
                     }
 
@@ -255,7 +259,7 @@ impl ProcessApi {
 
                     // Read the process's stderr chunk.
                     if let Some(stderr) = &mut process.stderr {
-                        let mut buf = [0; PROCESS_READ_CHUNK_SIZE];
+                        let mut buf = vec![0; PROCESS_READ_CHUNK_SIZE];
 
                         let len = stderr.read(&mut buf)?;
 
@@ -263,7 +267,9 @@ impl ProcessApi {
                             return Ok(LuaValue::Nil);
                         }
 
-                        return Bytes::from(buf[..len].to_vec())
+                        buf.truncate(len);
+
+                        return Bytes::from(buf)
                             .into_lua(lua);
                     }
 

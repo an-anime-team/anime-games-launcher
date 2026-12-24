@@ -66,9 +66,6 @@ thiserror = "1.0"
 # Tracing
 tracing = { version = "0.1", optional = true }
 
-# Luau engine
-bufrw = "0.2.0"
-
 ## SQLite API
 rusqlite = { version = "0.44", features = ["bundled"], optional = true }
 

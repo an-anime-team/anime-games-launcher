@@ -156,7 +156,6 @@ dependencies = [
  "base32",
  "base64 0.23.1",
  "bson",
- "bufrw",
  "encoding_rs",
  "faster-hex",
  "librqbit",
@@ -654,12 +653,6 @@ dependencies = [
  "regex-automata",
  "serde_core",
 ]
-
-[[package]]
-name = "bufrw"
-version = "0.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "394c22b416e3981206df472c3bcbbf9ae130883619aefc2199e6087517af1bba"
 
 [[package]]
 name = "bumpalo"

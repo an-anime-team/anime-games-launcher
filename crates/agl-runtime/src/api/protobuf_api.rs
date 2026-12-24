@@ -303,10 +303,10 @@ fn lua_to_protobuf_value(
 
         LuaValue::Function(function) => lua_to_protobuf_value(function.call::<LuaValue>(())?, field),
 
-        LuaValue::UserData(ref object) if object.type_name()?.as_bytes() == b"Bytes" => {
-            let bytes = object.call_method::<Vec<u8>>("as_table", ())?;
+        LuaValue::UserData(ref object) if object.is::<Bytes>() => {
+            let bytes = object.borrow::<Bytes>()?;
 
-            Ok(ProtobufValue::Bytes(bytes.into()))
+            Ok(ProtobufValue::Bytes(bytes.as_slice().to_vec().into()))
         }
 
         _ => Err(LuaError::external("can't coerce lua value to a protobuf value")
@@ -505,11 +505,8 @@ impl FromLua for Protobuf {
                 Ok(protobuf)
             }
 
-            LuaValue::UserData(object) if object.type_name()?.as_bytes() == b"Bytes" => {
-                let table = object.call_method::<LuaTable>("as_table", ())?;
-
-                let bytes = table.sequence_values::<u8>()
-                    .collect::<Result<Vec<u8>, LuaError>>()?;
+            LuaValue::UserData(object) if object.is::<Bytes>() => {
+                let bytes = object.borrow::<Bytes>()?;
 
                 let mut protobuf = Protobuf::default();
 

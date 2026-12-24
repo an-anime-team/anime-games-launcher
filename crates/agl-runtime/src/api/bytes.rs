@@ -62,6 +62,32 @@ impl Bytes {
     }
 }
 
+/// Execute a callback with the raw bytes of a Lua string, table or `Bytes`
+/// userdata without copying them into a new `Bytes` value.
+pub fn with_bytes_slice<R>(
+    value: &LuaValue,
+    callback: impl FnOnce(&[u8]) -> Result<R, LuaError>
+) -> Result<R, LuaError> {
+    match value {
+        LuaValue::String(string) => callback(&string.as_bytes()),
+
+        LuaValue::Table(table) => {
+            let bytes = table.sequence_values::<u8>()
+                .collect::<Result<Box<[u8]>, LuaError>>()?;
+
+            callback(&bytes)
+        }
+
+        LuaValue::UserData(object) if object.is::<Bytes>() => {
+            let bytes = object.borrow::<Bytes>()?;
+
+            callback(bytes.as_slice())
+        }
+
+        _ => Err(LuaError::external("can't convert value into Bytes type"))
+    }
+}
+
 impl Read for Bytes {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         let buf_size = buf.len();
@@ -188,12 +214,10 @@ impl FromLua for Bytes {
                 Ok(Self::new(bytes))
             }
 
-            LuaValue::UserData(object) if object.type_name()?.as_bytes() == b"Bytes" => {
-                let bytes = object.call_method::<LuaTable>("as_table", ())?
-                    .sequence_values::<u8>()
-                    .collect::<Result<Box<[u8]>, LuaError>>()?;
+            LuaValue::UserData(object) if object.is::<Bytes>() => {
+                let bytes = object.borrow::<Bytes>()?;
 
-                Ok(Self::new(bytes))
+                Ok(Self::new(bytes.as_slice().to_vec().into_boxed_slice()))
             }
 
             _ => Err(LuaError::external("can't convert value into Bytes type"))
@@ -285,13 +309,8 @@ impl LuaUserData for Bytes {
 
             bytes.read_exact(&mut buf)?;
 
-            let table = lua.create_table_with_capacity(len, 0)?;
-
-            for byte in buf {
-                table.raw_push(byte)?;
-            }
-
-            Ok(LuaValue::Table(table))
+            lua.create_sequence_from(buf)
+                .map(LuaValue::Table)
         });
 
         methods.add_method_mut("seek", |_lua: &Lua, bytes: &mut Self, position: i64| {
@@ -352,6 +371,49 @@ impl From<Bytes> for Box<[u8]> {
 impl From<Bytes> for Vec<u8> {
     #[inline]
     fn from(value: Bytes) -> Self {
-        value.buf.to_vec()
+        value.buf.into_vec()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bytes_from_lua_userdata() -> LuaResult<()> {
+        let lua = Lua::new();
+
+        let bytes = Bytes::new(b"Hello, World!".to_vec().into_boxed_slice());
+        let userdata = lua.create_userdata(bytes.clone())?;
+
+        let converted = Bytes::from_lua(LuaValue::UserData(userdata), &lua)?;
+
+        assert_eq!(converted.as_slice(), bytes.as_slice());
+
+        Ok(())
+    }
+
+    #[test]
+    fn with_bytes_slice_sources() -> LuaResult<()> {
+        let lua = Lua::new();
+
+        let string = lua.create_string("abc")?;
+        let userdata = lua.create_userdata(Bytes::new(b"def".to_vec().into_boxed_slice()))?;
+        let table = lua.create_sequence_from(vec![1u8, 2, 3])?;
+
+        let inputs = [
+            LuaValue::String(string),
+            LuaValue::UserData(userdata),
+            LuaValue::Table(table)
+        ];
+        let expected: [&[u8]; 3] = [b"abc", b"def", &[1, 2, 3]];
+
+        for (value, expected) in inputs.into_iter().zip(expected) {
+            let actual = with_bytes_slice(&value, |bytes| Ok(bytes.to_vec()))?;
+
+            assert_eq!(actual, expected);
+        }
+
+        Ok(())
     }
 }

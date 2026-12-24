@@ -22,20 +22,281 @@ use std::fs::File;
 use std::io::{Read, Write, Seek, SeekFrom};
 use std::time::{Duration, UNIX_EPOCH};
 
-use bufrw::BufReaderWriter;
-
 use agl_core::tasks::fs;
 
-use super::bytes::Bytes;
+use super::bytes::{Bytes, with_bytes_slice};
 use super::task_api::{Promise, PromiseValue, TaskOutput, task_output};
 use super::*;
 
-pub const IO_READ_CHUNK_LEN: usize = 4096; // 4 KiB file reads
-pub const IO_BUFFER_SIZE: usize = 64 * 1024; // 64 KiB read/write in-RAM cache
+pub const IO_READ_CHUNK_LEN: usize = 64 * 1024; // 64 KiB file reads
+pub const IO_BUFFER_SIZE: usize = 64 * 1024; // 64 KiB write buffer
 
 struct FileHandle {
-    file: BufReaderWriter<File>,
+    file: File,
+    read_buffer: Vec<u8>,
+    read_pos: usize,
+    read_len: usize,
+    write_buffer: Vec<u8>,
     writable: bool
+}
+
+impl FileHandle {
+    fn new(file: File, writable: bool) -> Self {
+        Self {
+            file,
+            read_buffer: Vec::new(),
+            read_pos: 0,
+            read_len: 0,
+            write_buffer: Vec::new(),
+            writable
+        }
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        let mut written = 0;
+
+        while written < self.write_buffer.len() {
+            match self.file.write(&self.write_buffer[written..]) {
+                Ok(0) => {
+                    self.write_buffer.drain(..written);
+
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::WriteZero,
+                        "failed to write buffered file content"
+                    ));
+                }
+
+                Ok(n) => written += n,
+
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+
+                Err(error) => {
+                    self.write_buffer.drain(..written);
+
+                    return Err(error);
+                }
+            }
+        }
+
+        self.write_buffer.clear();
+
+        self.file.flush()
+    }
+
+    fn seek(&mut self, position: SeekFrom) -> std::io::Result<u64> {
+        self.flush()?;
+
+        let logical_position = self.logical_position()?;
+
+        let target = match position {
+            SeekFrom::Start(position) => SeekFrom::Start(position),
+            SeekFrom::End(offset) => SeekFrom::End(offset),
+
+            SeekFrom::Current(offset) => {
+                let target = i128::from(logical_position) + i128::from(offset);
+
+                if target < 0 {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::InvalidInput,
+                        "invalid seek to a negative position"
+                    ));
+                }
+
+                SeekFrom::Start(target as u64)
+            }
+        };
+
+        self.read_pos = 0;
+        self.read_len = 0;
+
+        self.file.seek(target)
+    }
+
+    fn logical_position(&mut self) -> std::io::Result<u64> {
+        let unread = (self.read_len - self.read_pos) as u64;
+        let underlying = self.file.stream_position()?;
+
+        Ok(underlying.saturating_sub(unread))
+    }
+
+    fn discard_read_buffer(&mut self) -> std::io::Result<()> {
+        let unread = self.read_len - self.read_pos;
+
+        if unread > 0 {
+            let underlying = self.file.stream_position()?;
+
+            self.read_pos = 0;
+            self.read_len = 0;
+
+            self.file.seek(SeekFrom::Start(underlying.saturating_sub(unread as u64)))?;
+        } else {
+            self.read_pos = 0;
+            self.read_len = 0;
+        }
+
+        Ok(())
+    }
+
+    fn read(&mut self, mut buf: &mut [u8]) -> std::io::Result<usize> {
+        self.flush()?;
+
+        if buf.is_empty() {
+            return Ok(0);
+        }
+
+        let mut total = 0;
+        let unread = self.read_len - self.read_pos;
+
+        if unread > 0 {
+            let n = unread.min(buf.len());
+
+            buf[..n].copy_from_slice(&self.read_buffer[self.read_pos..self.read_pos + n]);
+
+            self.read_pos += n;
+            total += n;
+
+            if self.read_pos == self.read_len {
+                self.read_pos = 0;
+                self.read_len = 0;
+            }
+
+            let (_, rest) = buf.split_at_mut(n);
+
+            buf = rest;
+
+            if buf.is_empty() {
+                return Ok(total);
+            }
+        }
+
+        if buf.len() >= IO_BUFFER_SIZE {
+            loop {
+                match self.file.read(buf) {
+                    Ok(n) => return Ok(total + n),
+                    Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+                    Err(error) => return if total > 0 { Ok(total) } else { Err(error) }
+                }
+            }
+        }
+
+        if self.read_buffer.is_empty() {
+            self.read_buffer = vec![0; IO_BUFFER_SIZE];
+        }
+
+        loop {
+            let n = match self.file.read(&mut self.read_buffer) {
+                Ok(n) => n,
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(error) => return if total > 0 { Ok(total) } else { Err(error) }
+            };
+
+            if n == 0 {
+                return Ok(total);
+            }
+
+            let take = n.min(buf.len());
+
+            buf[..take].copy_from_slice(&self.read_buffer[..take]);
+
+            self.read_pos = take;
+            self.read_len = n;
+
+            total += take;
+
+            if self.read_pos == self.read_len {
+                self.read_pos = 0;
+                self.read_len = 0;
+            }
+
+            return Ok(total);
+        }
+    }
+
+    fn read_exact(&mut self, mut buf: &mut [u8]) -> std::io::Result<()> {
+        while !buf.is_empty() {
+            match self.read(buf) {
+                Ok(0) => {
+                    return Err(std::io::ErrorKind::UnexpectedEof.into());
+                }
+
+                Ok(n) => {
+                    let (_, rest) = buf.split_at_mut(n);
+
+                    buf = rest;
+                }
+
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(error) => return Err(error)
+            }
+        }
+
+        Ok(())
+    }
+
+    fn write_all(&mut self, mut content: &[u8]) -> std::io::Result<()> {
+        if !self.writable {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "file handle is not writable"
+            ));
+        }
+
+        if content.is_empty() {
+            return Ok(());
+        }
+
+        self.discard_read_buffer()?;
+
+        if self.write_buffer.is_empty() && content.len() >= IO_BUFFER_SIZE {
+            return self.file.write_all(content);
+        }
+
+        while !content.is_empty() {
+            let free = IO_BUFFER_SIZE - self.write_buffer.len();
+
+            if content.len() <= free {
+                self.write_buffer.extend_from_slice(content);
+
+                return Ok(());
+            }
+
+            if free > 0 {
+                let (head, tail) = content.split_at(free);
+
+                self.write_buffer.extend_from_slice(head);
+
+                content = tail;
+            }
+
+            self.flush()?;
+
+            if content.len() >= IO_BUFFER_SIZE {
+                return self.file.write_all(content);
+            }
+        }
+
+        Ok(())
+    }
+
+    fn set_len(&mut self, length: u64) -> std::io::Result<()> {
+        self.flush()?;
+
+        let logical_position = self.logical_position()?;
+
+        self.read_pos = 0;
+        self.read_len = 0;
+
+        self.file.seek(SeekFrom::Start(logical_position))?;
+        self.file.set_len(length)
+    }
+}
+
+impl Drop for FileHandle {
+    fn drop(&mut self) {
+        if self.writable {
+            let _ = self.flush();
+        }
+    }
 }
 
 pub struct FilesystemApi {
@@ -556,10 +817,7 @@ impl FilesystemApi {
                             handle = rand::random::<i32>();
                         }
 
-                        handles.insert(handle, FileHandle {
-                            file: BufReaderWriter::with_capacity(file, IO_BUFFER_SIZE),
-                            writable: write || append
-                        });
+                        handles.insert(handle, FileHandle::new(file, write || append));
 
                         Ok(handle)
                     })
@@ -581,11 +839,11 @@ impl FilesystemApi {
 
                     // Seek the file.
                     if position >= 0 {
-                        handle.file.seek(SeekFrom::Start(position as u64))?;
+                        handle.seek(SeekFrom::Start(position as u64))?;
                     }
 
                     else {
-                        handle.file.seek(SeekFrom::End(position))?;
+                        handle.seek(SeekFrom::End(position))?;
                     }
 
                     Ok(())
@@ -605,7 +863,7 @@ impl FilesystemApi {
                         return Err(LuaError::external("invalid file handle"));
                     };
 
-                    handle.file.seek(SeekFrom::Current(offset))?;
+                    handle.seek(SeekFrom::Current(offset))?;
 
                     Ok(())
                 })?
@@ -624,7 +882,7 @@ impl FilesystemApi {
                         return Err(LuaError::external("invalid file handle"));
                     };
 
-                    handle.file.inner_mut().set_len(length)?;
+                    handle.set_len(length)?;
 
                     Ok(())
                 })?
@@ -646,11 +904,11 @@ impl FilesystemApi {
                     // Seek the file if position is given.
                     if let Some(position) = position {
                         if position >= 0 {
-                            handle.file.seek(SeekFrom::Start(position as u64))?;
+                            handle.seek(SeekFrom::Start(position as u64))?;
                         }
 
                         else {
-                            handle.file.seek(SeekFrom::End(position))?;
+                            handle.seek(SeekFrom::End(position))?;
                         }
                     }
 
@@ -658,7 +916,7 @@ impl FilesystemApi {
                     if let Some(length) = length {
                         let mut buf = vec![0; length as usize];
 
-                        handle.file.read_exact(&mut buf)?;
+                        handle.read_exact(&mut buf)?;
 
                         Bytes::from(buf)
                             .into_lua(lua)
@@ -666,15 +924,17 @@ impl FilesystemApi {
 
                     // Or just read a chunk of data.
                     else {
-                        let mut buf = [0; IO_READ_CHUNK_LEN];
+                        let mut buf = vec![0; IO_READ_CHUNK_LEN];
 
-                        let len = handle.file.read(&mut buf)?;
+                        let len = handle.read(&mut buf)?;
 
                         if len == 0 {
                             return Ok(LuaValue::Nil);
                         }
 
-                        Bytes::from(buf[..len].to_vec())
+                        buf.truncate(len);
+
+                        Bytes::from(buf)
                             .into_lua(lua)
                     }
                 })?
@@ -683,31 +943,33 @@ impl FilesystemApi {
             fs_write: {
                 let file_handles = file_handles.clone();
 
-                lua.create_function(move |_lua: &Lua, (handle, content, position): (i32, Bytes, Option<i64>)| {
-                    let mut handles = file_handles.lock()
-                        .map_err(|err| {
-                            LuaError::external(format!("failed to read handle: {err}"))
-                        })?;
+                lua.create_function(move |_lua: &Lua, (handle, content, position): (i32, LuaValue, Option<i64>)| {
+                    with_bytes_slice(&content, |content| {
+                        let mut handles = file_handles.lock()
+                            .map_err(|err| {
+                                LuaError::external(format!("failed to read handle: {err}"))
+                            })?;
 
-                    let Some(handle) = handles.get_mut(&handle) else {
-                        return Err(LuaError::external("invalid file handle"));
-                    };
+                        let Some(handle) = handles.get_mut(&handle) else {
+                            return Err(LuaError::external("invalid file handle"));
+                        };
 
-                    // Seek the file if position is given.
-                    if let Some(position) = position {
-                        if position >= 0 {
-                            handle.file.seek(SeekFrom::Start(position as u64))?;
+                        // Seek the file if position is given.
+                        if let Some(position) = position {
+                            if position >= 0 {
+                                handle.seek(SeekFrom::Start(position as u64))?;
+                            }
+
+                            else {
+                                handle.seek(SeekFrom::End(position))?;
+                            }
                         }
 
-                        else {
-                            handle.file.seek(SeekFrom::End(position))?;
-                        }
-                    }
+                        // Write the content to the file.
+                        handle.write_all(content)?;
 
-                    // Write the content to the file.
-                    handle.file.write_all(content.as_slice())?;
-
-                    Ok(())
+                        Ok(())
+                    })
                 })?
             },
 
@@ -724,7 +986,7 @@ impl FilesystemApi {
                     if let Some(handle) = handles.get_mut(&handle)
                         && handle.writable
                     {
-                        handle.file.flush()?;
+                        handle.flush()?;
                     }
 
                     Ok(())
@@ -745,7 +1007,7 @@ impl FilesystemApi {
                     if let Some(mut handle) = handles.remove(&handle)
                         && handle.writable
                     {
-                        handle.file.flush()?;
+                        handle.flush()?;
                     }
 
                     Ok(())
@@ -1446,3 +1708,79 @@ impl FilesystemApi {
 //         Ok(())
 //     }
 // }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn file_handle_roundtrip() -> std::io::Result<()> {
+        let path = std::env::temp_dir().join(format!(
+            "agl-runtime-file-handle-test-{}.bin",
+            rand::random::<u64>()
+        ));
+
+        let file = File::options()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(&path)?;
+
+        let mut handle = FileHandle::new(file, true);
+        let data = vec![0xAB; 3 * IO_BUFFER_SIZE + 123];
+
+        handle.write_all(&data)?;
+        handle.seek(SeekFrom::Start(0))?;
+
+        let mut actual = vec![0; data.len()];
+
+        handle.read_exact(&mut actual)?;
+        assert_eq!(actual, data);
+
+        // Small reads use the read-ahead buffer.
+        handle.seek(SeekFrom::Start(0))?;
+
+        let mut small = Vec::with_capacity(data.len());
+        let mut chunk = [0u8; 4096];
+
+        loop {
+            let n = handle.read(&mut chunk)?;
+
+            if n == 0 {
+                break;
+            }
+
+            small.extend_from_slice(&chunk[..n]);
+        }
+
+        assert_eq!(small, data);
+
+        // Writing after a buffered read must happen at the logical position.
+        handle.seek(SeekFrom::Start(10))?;
+
+        let mut prefix = [0u8; 2];
+
+        handle.read_exact(&mut prefix)?;
+        assert_eq!(prefix, data[10..12]);
+
+        handle.write_all(b"XY")?;
+        handle.seek(SeekFrom::Start(10))?;
+
+        let mut updated = [0u8; 4];
+
+        handle.read_exact(&mut updated)?;
+        assert_eq!(updated, [data[10], data[11], b'X', b'Y']);
+
+        handle.set_len(10)?;
+        handle.flush()?;
+
+        drop(handle);
+
+        assert_eq!(std::fs::read(&path)?, data[..10]);
+
+        std::fs::remove_file(path)?;
+
+        Ok(())
+    }
+}

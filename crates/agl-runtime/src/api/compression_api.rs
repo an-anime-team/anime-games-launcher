@@ -25,7 +25,7 @@ use agl_core::compression::{Compressor, Decompressor};
 
 use mlua::prelude::*;
 
-use super::bytes::Bytes;
+use super::bytes::{Bytes, with_bytes_slice};
 use super::task_api::{Promise, PromiseValue, TaskOutput};
 
 pub const COMPRESSOR_READ_CHUNK_SIZE: usize = 4096;
@@ -210,7 +210,7 @@ impl CompressionApi {
                         return Err(LuaError::external("invalid compression handle"));
                     };
 
-                    let mut buf = [0; COMPRESSOR_READ_CHUNK_SIZE];
+                    let mut buf = vec![0; COMPRESSOR_READ_CHUNK_SIZE];
 
                     let len = variant.read(&mut buf)?;
 
@@ -218,7 +218,9 @@ impl CompressionApi {
                         return Ok(LuaValue::Nil);
                     }
 
-                    Bytes::new(buf[..len].to_vec().into_boxed_slice())
+                    buf.truncate(len);
+
+                    Bytes::from(buf)
                         .into_lua(lua)
                 })?
             },
@@ -226,21 +228,23 @@ impl CompressionApi {
             compression_write: {
                 let compression_handles = compression_handles.clone();
 
-                lua.create_function(move |_: &Lua, (handle, value): (i32, Bytes)| {
-                    let mut handles = compression_handles.lock()
-                        .map_err(|err| {
-                            LuaError::external("failed to read compression handle")
-                                .context(err)
-                        })?;
+                lua.create_function(move |_: &Lua, (handle, value): (i32, LuaValue)| {
+                    with_bytes_slice(&value, |value| {
+                        let mut handles = compression_handles.lock()
+                            .map_err(|err| {
+                                LuaError::external("failed to read compression handle")
+                                    .context(err)
+                            })?;
 
-                    let Some(variant) = handles.get_mut(&handle) else {
-                        return Err(LuaError::external("invalid compression handle"));
-                    };
+                        let Some(variant) = handles.get_mut(&handle) else {
+                            return Err(LuaError::external("invalid compression handle"));
+                        };
 
-                    variant.write_all(&value)?;
-                    variant.flush()?;
+                        variant.write_all(value)?;
+                        variant.flush()?;
 
-                    Ok(())
+                        Ok(())
+                    })
                 })?
             },
 
