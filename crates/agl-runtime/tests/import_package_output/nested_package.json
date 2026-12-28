@@ -1,0 +1,12 @@
+{
+    "outputs": {
+        "data": {
+            "uri": "nested_data.txt",
+            "hash": "177nailqx1zy5fpbkn0k48n1hv"
+        },
+        "module": {
+            "uri": "nested_module.luau",
+            "hash": "02lw4jd9zwfbjd91v6knn0g5ai"
+        }
+    }
+}

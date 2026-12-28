@@ -290,7 +290,62 @@ fn input_module_no_refs() -> Result<(), Box<dyn std::error::Error>> {
 
         let module = module.raw_get::<LuaFunction>("value")?;
 
-        assert_eq!(module.call::<String>(())?, sibling.hash.to_base32());
+        assert_eq!(
+            module.call::<String>(())?,
+            format!("{}:{}", sibling.hash.to_base32(), input_module.hash.to_base32())
+        );
+
+        Ok(())
+    })
+}
+
+#[cfg(feature = "packages-support")]
+#[test]
+fn import_package_output() -> Result<(), Box<dyn std::error::Error>> {
+    tasks::block_on(async move {
+        let downloader = Downloader::default();
+        let storage = Storage::open(get_test_dir("import_package_output")?)?;
+
+        let lock = storage.install_packages(&downloader, [
+            format!("{TESTS_DIR_URL}/import_package_output/package.json")
+        ]).await?;
+
+        let runtime = get_runtime()?;
+
+        let paths = ModulePaths {
+            temp_dir: std::env::temp_dir(),
+            modules_dir: std::env::temp_dir(),
+            persistent_dir: std::env::temp_dir()
+        };
+
+        let scopes_list = ScopesList::default();
+
+        runtime.load_packages(&lock, &storage, &paths, &scopes_list)?;
+
+        let Some(root) = lock.root.iter().next() else {
+            return Err("missing root package".into());
+        };
+
+        let Some(package_info) = lock.packages.get(root) else {
+            return Err("missing root package info".into());
+        };
+
+        let Some(main_module) = package_info.outputs.get("main") else {
+            return Err("missing main output".into());
+        };
+
+        let Some(module) = runtime.get_value::<LuaTable>(
+            format!("{}#module", main_module.hash.to_base32())
+        )? else {
+            panic!("missing loaded module value");
+        };
+
+        let module = module.raw_get::<LuaFunction>("value")?;
+
+        assert_eq!(
+            module.call::<String>(())?,
+            "nested data:nested module:nested module"
+        );
 
         Ok(())
     })

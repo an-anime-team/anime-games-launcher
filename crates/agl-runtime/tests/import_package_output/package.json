@@ -1,0 +1,14 @@
+{
+    "inputs": {
+        "nested": {
+            "uri": "nested_package.json",
+            "format": "package"
+        }
+    },
+    "outputs": {
+        "main": {
+            "uri": "main_module.luau",
+            "hash": "261pabwcc2n3q0hfal4wasj35j"
+        }
+    }
+}

@@ -183,68 +183,82 @@ impl Runtime {
             })?)?;
         }
 
+        fn resolve_resource_key(
+            lua: &Lua,
+            value: LuaValue
+        ) -> Result<LuaValue, LuaError> {
+            // Package outputs may store keys of the runtime resource values
+            // instead of the values themselves, so resolve them.
+            let Some(key) = value.as_string() else {
+                return Ok(value);
+            };
+
+            let key = key.to_string_lossy();
+
+            let engine_table = lua.named_registry_value::<LuaTable>("engine")?;
+            let values_table = engine_table.raw_get::<LuaTable>("values")?;
+
+            if !values_table.contains_key(key.as_str())? {
+                return Ok(value);
+            }
+
+            values_table.raw_get(key.as_str())
+        }
+
+        fn unpack_resource(
+            lua: &Lua,
+            value: LuaValue
+        ) -> Result<LuaValue, LuaError> {
+            let value = resolve_resource_key(lua, value)?;
+
+            // If it's not a table then return it as is.
+            let Some(resource) = value.as_table() else {
+                return Ok(value);
+            };
+
+            match resource.raw_get::<String>("format") {
+                // Packages' outputs store resources in hash/format/value format
+                // so we need to unpack them.
+                Ok(format) if format == "package" => {
+                    let Ok(outputs) = resource.raw_get::<LuaTable>("value") else {
+                        return Ok(value);
+                    };
+
+                    let values = lua.create_table_with_capacity(0, outputs.raw_len())?;
+
+                    for pair in outputs.pairs::<LuaString, LuaValue>() {
+                        let (name, output) = pair?;
+
+                        // Outputs can be unresolved resource keys or nested
+                        // packages, so resolve and unpack them recursively.
+                        values.raw_set(name, unpack_resource(lua, output)?)?;
+                    }
+
+                    Ok(LuaValue::Table(values))
+                }
+
+                Ok(_) => {
+                    // Return either `resource.value` or just `resource`.
+                    let value = resource.raw_get::<LuaValue>("value")
+                        .unwrap_or(value);
+
+                    Ok(value)
+                }
+
+                // If no `resource.format` field found then return just
+                // `resource`.
+                Err(_) => Ok(value)
+            }
+        }
+
         // Import a resource. Unlike load, this function unpacks the actual
         // resource value, stripping down all the metadata. The name can contain
         // path to nested resources within packages by using "/" character.
         env.set("import", self.lua.create_function(move |lua: &Lua, name: String| -> Result<LuaValue, LuaError> {
-            fn unpack_resource(
-                lua: &Lua,
-                value: LuaValue
-            ) -> Result<LuaValue, LuaError> {
-                // If it's not a table then return it as is.
-                let Some(resource) = value.as_table() else {
-                    return Ok(value);
-                };
-
-                match resource.raw_get::<String>("format") {
-                    // Packages' outputs store resources in hash/format/value format
-                    // so we need to unpack them.
-                    Ok(format) if format == "package" => {
-                        let Ok(outputs) = resource.raw_get::<LuaTable>("value") else {
-                            return Ok(value);
-                        };
-
-                        let values = lua.create_table_with_capacity(0, outputs.raw_len())?;
-
-                        for pair in outputs.pairs::<LuaString, LuaValue>() {
-                            let (name, output) = pair?;
-
-                            // If package output has `value` field then store it.
-                            if let Some(output) = output.as_table()
-                                && let Ok(value) = output.raw_get::<LuaValue>("value")
-                            {
-                                values.raw_set(name, value)?;
-                            }
-
-                            // Otherwise store the whole output.
-                            else {
-                                values.raw_set(name, output)?;
-                            }
-                        }
-
-                        Ok(LuaValue::Table(values))
-                    }
-
-                    Ok(_) => {
-                        // Return either `resource.value` or just `resource`.
-                        let value = resource.raw_get::<LuaValue>("value")
-                            .unwrap_or(value);
-
-                        Ok(value)
-                    }
-
-                    // If no `resource.format` field found then return just
-                    // `resource`.
-                    Err(_) => Ok(value)
-                }
-            }
-
             let (name, mut path) = name.split_once('/').unwrap_or((&name, ""));
 
             let mut value = load_value(lua, name, module_key.as_str())?;
 
-            // FIXME: currently only 1-level import paths will be resolved
-            //        properly.
             value = unpack_resource(lua, value)?;
 
             while !path.is_empty() {
@@ -602,8 +616,140 @@ impl Runtime {
             processed_packages.insert(hash);
         }
 
-        // Load modules.
+        // Resolve module dependencies so that modules are loaded after all
+        // the modules they reference.
+        let mut module_keys = HashMap::with_capacity(modules_table.len());
+
+        for hash in modules_table.keys() {
+            module_keys.insert(
+                get_resource_key(hash.to_base32(), "module"),
+                *hash
+            );
+        }
+
+        // Collect modules exposed as outputs of every package, including
+        // outputs of nested packages, so that modules importing a package
+        // output are loaded after the module implementing that output.
+        let mut package_modules: HashMap<String, Vec<Hash>> = HashMap::new();
+
+        for hash in lock.packages.keys() {
+            let package_key = get_resource_key(
+                hash.to_base32(),
+                ResourceFormat::Package.to_string()
+            );
+
+            let mut output_modules = Vec::new();
+            let mut seen_packages = HashSet::new();
+            let mut packages_stack = vec![*hash];
+
+            while let Some(hash) = packages_stack.pop() {
+                if !seen_packages.insert(hash) {
+                    continue;
+                }
+
+                let Some(package) = lock.packages.get(&hash) else {
+                    continue;
+                };
+
+                for resource in package.outputs.values() {
+                    let output_key = if is_module_resource(&resource.url) {
+                        get_resource_key(resource.hash.to_base32(), "module")
+                    } else {
+                        get_resource_key(resource.hash.to_base32(), resource.format.to_string())
+                    };
+
+                    if let Some(module_hash) = module_keys.get(&output_key) {
+                        output_modules.push(*module_hash);
+                    }
+
+                    if resource.format == ResourceFormat::Package {
+                        packages_stack.push(resource.hash);
+                    }
+                }
+            }
+
+            if !output_modules.is_empty() {
+                package_modules.insert(package_key, output_modules);
+            }
+        }
+
+        let mut modules_order = Vec::with_capacity(modules_table.len());
+        let mut modules_seen = HashSet::with_capacity(modules_table.len());
+        let mut modules_visiting = HashSet::new();
+
+        // Build a dependency-ordered list of modules with an iterative
+        // depth-first traversal.
+        let mut modules_stack = Vec::new();
+
+        for hash in modules_table.keys() {
+            if modules_seen.contains(hash) {
+                continue;
+            }
+
+            modules_stack.push((*hash, false));
+
+            while let Some((hash, expanded)) = modules_stack.pop() {
+                if expanded {
+                    modules_visiting.remove(&hash);
+
+                    if modules_seen.insert(hash) {
+                        modules_order.push(hash);
+                    }
+
+                    continue;
+                }
+
+                if modules_seen.contains(&hash) || !modules_visiting.insert(hash) {
+                    continue;
+                }
+
+                modules_stack.push((hash, true));
+
+                let Some(inputs) = modules_table.get(&hash) else {
+                    continue;
+                };
+
+                for input_key in inputs.values() {
+                    if let Some(dependency) = module_keys.get(input_key) {
+                        if !modules_seen.contains(dependency)
+                            && !modules_visiting.contains(dependency)
+                        {
+                            modules_stack.push((*dependency, false));
+                        }
+                    }
+
+                    else if let Some(dependencies) = package_modules.get(input_key) {
+                        for dependency in dependencies {
+                            if !modules_seen.contains(dependency)
+                                && !modules_visiting.contains(dependency)
+                            {
+                                modules_stack.push((*dependency, false));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Add input references to all the modules before loading them, so
+        // that modules can access their inputs during top-level execution.
         for (hash, inputs) in modules_table.iter() {
+            let module_key = get_resource_key(hash.to_base32(), "module");
+
+            // Iterate over the module's inputs.
+            for (name, input_key) in inputs {
+                // Add named reference to the input.
+                self.set_named_reference(&module_key, input_key, name)?;
+            }
+        }
+
+        // Load modules.
+        for module_hash in modules_order {
+            let hash = &module_hash;
+
+            let inputs = modules_table.get(hash)
+                .expect("ordered module must exist in the modules table");
+
             let module_key = get_resource_key(hash.to_base32(), "module");
 
             let mut module = Module {
@@ -642,21 +788,6 @@ impl Runtime {
 
             // Replace the module's result with formatted table.
             self.set_value(module_key, result_table)?;
-        }
-
-        // Add input references to all the loaded modules.
-        //
-        // We're doing it *after* loading all the modules since one module
-        // could reference the other one, which could happen to not be
-        // loaded yet.
-        for (hash, inputs) in modules_table {
-            let module_key = get_resource_key(hash, "module");
-
-            // Iterate over the module's inputs.
-            for (name, input_key) in inputs {
-                // Add named reference to the input.
-                self.set_named_reference(&module_key, input_key, name)?;
-            }
         }
 
         // Update packages outputs.
