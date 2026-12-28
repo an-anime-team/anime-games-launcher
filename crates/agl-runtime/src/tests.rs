@@ -232,3 +232,66 @@ fn nested_package() -> Result<(), Box<dyn std::error::Error>> {
         Ok(())
     })
 }
+
+#[cfg(feature = "packages-support")]
+#[test]
+fn input_module_no_refs() -> Result<(), Box<dyn std::error::Error>> {
+    tasks::block_on(async move {
+        let downloader = Downloader::default();
+        let storage = Storage::open(get_test_dir("input_module_no_refs")?)?;
+
+        let lock = storage.install_packages(&downloader, [
+            format!("{TESTS_DIR_URL}/input_module_no_refs/package.json")
+        ]).await?;
+
+        let runtime = get_runtime()?;
+
+        let paths = ModulePaths {
+            temp_dir: std::env::temp_dir(),
+            modules_dir: std::env::temp_dir(),
+            persistent_dir: std::env::temp_dir()
+        };
+
+        let scopes_list = ScopesList::default();
+
+        runtime.load_packages(&lock, &storage, &paths, &scopes_list)?;
+
+        let Some(package_info) = lock.packages.values().next() else {
+            return Err("missing package info".into());
+        };
+
+        let Some(sibling) = package_info.inputs.get("sibling") else {
+            return Err("missing sibling input".into());
+        };
+
+        let Some(input_module) = package_info.inputs.get("input_module") else {
+            return Err("missing input_module input".into());
+        };
+
+        let Some(output_module) = package_info.outputs.get("output_module") else {
+            return Err("missing output_module output".into());
+        };
+
+        let Some(module) = runtime.get_value::<LuaTable>(
+            format!("{}#module", input_module.hash.to_base32())
+        )? else {
+            panic!("missing loaded input module value");
+        };
+
+        let module = module.raw_get::<LuaFunction>("value")?;
+
+        assert!(module.call::<LuaValue>(())?.is_nil());
+
+        let Some(module) = runtime.get_value::<LuaTable>(
+            format!("{}#module", output_module.hash.to_base32())
+        )? else {
+            panic!("missing loaded output module value");
+        };
+
+        let module = module.raw_get::<LuaFunction>("value")?;
+
+        assert_eq!(module.call::<String>(())?, sibling.hash.to_base32());
+
+        Ok(())
+    })
+}

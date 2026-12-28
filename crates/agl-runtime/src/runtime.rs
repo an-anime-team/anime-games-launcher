@@ -498,9 +498,13 @@ impl Runtime {
 
             // Iterate over the package's resources.
             let resources = package.inputs.values()
-                .chain(package.outputs.values());
+                .map(|resource| (resource, false))
+                .chain({
+                    package.outputs.values()
+                        .map(|resource| (resource, true))
+                });
 
-            for resource in resources {
+            for (resource, is_output) in resources {
                 let resource_key = if is_module_resource(&resource.url) {
                     get_resource_key(resource.hash.to_base32(), "module")
                 } else {
@@ -517,6 +521,13 @@ impl Runtime {
                     ResourceFormat::File if is_module_resource(&resource.url) => {
                         let module: &mut HashMap<String, String> = modules_table.entry(resource.hash)
                             .or_default();
+
+                        // Only output modules can access the package's inputs.
+                        // Input modules are loaded as modules so that outputs
+                        // can import them, but they stay self-contained.
+                        if !is_output {
+                            continue;
+                        }
 
                         for (name, input_resource) in package.inputs.iter() {
                             let input_resource_key = if is_module_resource(&input_resource.url) {

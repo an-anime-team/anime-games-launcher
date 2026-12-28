@@ -1,0 +1,18 @@
+{
+    "inputs": {
+        "sibling": {
+            "uri": "sibling.txt",
+            "hash": "6vfp88a6ccil5qh30alzpq2jfp"
+        },
+        "input_module": {
+            "uri": "input_module.luau",
+            "hash": "6hx8jbw3g15gqxsl1iz1wm0b3i"
+        }
+    },
+    "outputs": {
+        "output_module": {
+            "uri": "output_module.luau",
+            "hash": "747zcmfrbdjnr269y4m4qi40sw"
+        }
+    }
+}
